@@ -1,0 +1,2314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Poker Roguelike — Practice Table (Arcade)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#160a2e; --bg2:#0b0620; --panel:#251047; --panel2:#2f1657; --edge:#ff5fd1;
+    --gold:#ffd23f; --gold-dim:#b98d1c;
+    --ink:#f3ecff; --dim:#b7a6e0;
+    --mult:#ff5f6d; --chips:#3fd3ff;
+    --common:#3fb6ff; --uncommon:#3ff08c; --rare:#ffb63f; --legendary:#ff5fe5;
+    --hearts:#ff3f6b; --diamonds:#ffa93f; --clubs:#3ff08c; --spades:#5f7fff;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;background:var(--bg2);color:var(--ink);
+    font-family:'VT323',monospace;font-size:18px;overflow:hidden;image-rendering:pixelated;}
+  .pf{font-family:'Press Start 2P',monospace;}
+  #app{position:relative;width:100%;height:100vh;
+    background:
+      repeating-linear-gradient(0deg, rgba(255,255,255,.02) 0px, rgba(255,255,255,.02) 1px, transparent 1px, transparent 3px),
+      radial-gradient(ellipse at 50% -10%, #3a1a6b 0%, var(--bg) 55%, var(--bg2) 100%);
+    display:flex;flex-direction:column;}
+
+  /* ---- top HUD ---- */
+  #hud{display:flex;gap:10px;padding:8px 12px;background:#0d0620;
+    border-bottom:4px solid var(--edge);align-items:stretch;flex-wrap:wrap;box-shadow:0 4px 0 rgba(0,0,0,.4);}
+  .hud-box{background:var(--panel);border:3px solid #4a1f8a;border-radius:4px;padding:5px 12px;
+    text-align:center;min-width:70px;box-shadow:3px 3px 0 rgba(0,0,0,.4);}
+  .hud-box .lbl{font-size:9px;letter-spacing:.05em;color:var(--dim);text-transform:uppercase;font-family:'Press Start 2P';}
+  .hud-box .val{font-size:19px;font-weight:700;color:var(--gold);}
+  .hud-box.blind{min-width:170px;text-align:left;}
+  .hud-box.blind .val{font-size:14px;color:var(--ink);}
+  #scorebar{flex:1;min-width:200px;background:var(--panel);border:3px solid #4a1f8a;border-radius:4px;
+    padding:5px 12px;position:relative;overflow:hidden;box-shadow:3px 3px 0 rgba(0,0,0,.4);}
+  #scorebar .lbl{font-size:9px;color:var(--dim);text-transform:uppercase;letter-spacing:.05em;font-family:'Press Start 2P';}
+  #scorebar .nums{display:flex;justify-content:space-between;font-weight:700;}
+  #scorebar .cur{color:#fff;font-size:20px;}
+  #scorebar .tgt{color:var(--dim);font-size:15px;}
+  #scorebar .fill{position:absolute;left:0;bottom:0;height:5px;background:repeating-linear-gradient(90deg,var(--mult) 0 6px, var(--gold) 6px 12px);
+    transition:width .5s steps(12);}
+
+  #topbtns{display:flex;gap:6px;align-items:center;margin-left:auto;}
+  button{font-family:'Press Start 2P',monospace;cursor:pointer;border:3px solid #000;border-radius:3px;padding:7px 10px;
+    font-size:10px;letter-spacing:.02em;box-shadow:3px 3px 0 rgba(0,0,0,.5);transition:transform .08s;}
+  button:active:not(:disabled){transform:translate(2px,2px);box-shadow:1px 1px 0 rgba(0,0,0,.5);}
+  .btn-gold{background:var(--gold);color:#3a2a05;}
+  .btn-dim{background:#3a2166;color:var(--ink);}
+  .btn-red{background:var(--mult);color:#2a0508;}
+  .btn-teal{background:var(--uncommon);color:#04321a;}
+  button:disabled{opacity:.35;cursor:not-allowed;}
+
+  /* ---- joker / consumable rail ---- */
+  #rail{display:flex;gap:14px;padding:6px 14px;background:#0d0620;border-bottom:3px solid #3a1e66;
+    align-items:center;flex-wrap:wrap;min-height:96px;transition:background .3s;}
+  #rail.railpulse{background:#2a1550;}
+  #jokerRow.railpulse, #consRow.railpulse{outline:3px solid var(--gold);border-radius:8px;}
+  .railgroup{display:flex;gap:6px;align-items:center;}
+  .railgroup .glbl{font-size:8px;color:var(--dim);writing-mode:vertical-rl;transform:rotate(180deg);margin-right:2px;font-family:'Press Start 2P';}
+  .joker,.consumable{width:62px;height:86px;border-radius:5px;position:relative;flex-shrink:0;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+    padding:3px;font-size:9px;font-weight:700;line-height:1.1;cursor:grab;border:3px solid #000;
+    box-shadow:3px 3px 0 rgba(0,0,0,.5);transition:transform .12s;user-select:none;-webkit-user-select:none;}
+  .joker:hover,.consumable:hover{transform:translateY(-5px);}
+  .joker .name,.consumable .name{font-size:8.5px;color:#fff;font-family:'Press Start 2P';line-height:1.3;}
+  .joker .icon,.consumable .icon{margin-bottom:2px;}
+  .rar-common{background:linear-gradient(160deg,#3fb6ff,#1a5c8a);}
+  .rar-uncommon{background:linear-gradient(160deg,#3ff08c,#128a4c);}
+  .rar-rare{background:linear-gradient(160deg,#ffb63f,#a3600e);}
+  .rar-legendary{background:linear-gradient(160deg,#ff5fe5,#8a1f7a);}
+  .cons-tarot{background:linear-gradient(160deg,#b25fff,#4a1f8a);}
+  .cons-planet{background:linear-gradient(160deg,#3fd3ff,#1a5c8a);}
+  .cons-spectral{background:linear-gradient(160deg,#5a5a72,#181822);}
+  .neg-edition{box-shadow:3px 3px 0 rgba(0,0,0,.5), 0 0 10px 3px rgba(255,95,229,.7);}
+  .empty-slot{width:62px;height:86px;border:3px dashed #4a1f8a;border-radius:5px;flex-shrink:0;}
+
+  #tooltip{position:fixed;z-index:999;max-width:250px;background:#0d0620;border:3px solid var(--gold);
+    border-radius:5px;padding:8px 10px;font-size:14px;color:var(--ink);pointer-events:none;display:none;
+    box-shadow:4px 4px 0 rgba(0,0,0,.5);}
+  #tooltip b{color:var(--gold);font-family:'Press Start 2P';font-size:11px;}
+
+  /* ---- table / hand area ---- */
+  #table{flex:1;position:relative;display:flex;flex-direction:column;justify-content:flex-end;
+    padding:10px 20px 18px;min-height:0;}
+  #playedRow{position:absolute;left:50%;top:14px;transform:translateX(-50%);display:flex;gap:10px;
+    min-height:120px;}
+  #handinfo{position:absolute;left:50%;top:140px;transform:translateX(-50%);text-align:center;z-index:4;
+    color:var(--gold);font-weight:700;font-size:13px;font-family:'Press Start 2P';text-shadow:0 2px 0 #000;opacity:0;transition:opacity .25s;white-space:nowrap;}
+  #handinfo.show{opacity:1;}
+  #scorefx{position:absolute;left:50%;top:52px;transform:translateX(-50%);font-size:22px;font-weight:800;
+    color:#fff;text-shadow:0 3px 0 #000;opacity:0;pointer-events:none;font-family:'Press Start 2P';white-space:nowrap;
+    background:#0d0620;border:3px solid var(--gold-dim);border-radius:10px;padding:10px 22px;
+    box-shadow:5px 5px 0 rgba(0,0,0,.4);z-index:9;text-align:center;}
+  #scorefx.on{opacity:1;transition:opacity .15s;}
+  #scorefx.totalmoment{border-color:var(--gold);font-size:30px;box-shadow:0 0 22px 4px rgba(255,210,63,.6), 5px 5px 0 rgba(0,0,0,.4);}
+  .bump{animation:bump .22s ease;}
+  @keyframes bump{0%{transform:translateX(-50%) scale(1);}40%{transform:translateX(-50%) scale(1.3);}100%{transform:translateX(-50%) scale(1);}}
+  .cardpop{animation:cardpop .3s ease;}
+  @keyframes cardpop{0%{transform:translateY(0) scale(1);}35%{transform:translateY(-16px) scale(1.12);filter:brightness(1.5);}100%{transform:translateY(0) scale(1);}}
+  .floatchip{position:absolute;left:50%;top:-4px;transform:translateX(-50%);font-family:'Press Start 2P';
+    font-size:10px;color:var(--chips);text-shadow:0 2px 0 #000;pointer-events:none;animation:floatup .7s ease forwards;}
+  .floatmult{color:var(--mult);}
+  @keyframes floatup{0%{opacity:1;transform:translate(-50%,0);}100%{opacity:0;transform:translate(-50%,-26px);}}
+
+  #handWrap{display:flex;justify-content:center;}
+  #handRow{display:flex;gap:-6px;justify-content:center;min-height:150px;align-items:flex-end;}
+  .card{width:78px;height:112px;border-radius:6px;background:#fdfaf0;
+    border:3px solid #1a1030;box-shadow:0 4px 0 rgba(0,0,0,.4);position:relative;cursor:pointer;flex-shrink:0;
+    transition:transform .16s cubic-bezier(.2,.9,.3,1.2), box-shadow .16s, margin .16s;
+    margin-left:-24px;display:flex;flex-direction:column;justify-content:space-between;padding:4px 6px;
+    user-select:none;}
+  .card:first-child{margin-left:0;}
+  .card.selected{transform:translateY(-22px);box-shadow:0 8px 0 rgba(0,0,0,.5), 0 0 0 3px var(--gold);}
+  .card:hover{transform:translateY(-10px);}
+  .card.selected:hover{transform:translateY(-26px);}
+  .card .rank{font-size:18px;font-weight:800;line-height:1;font-family:'Press Start 2P';}
+  .card .suit{font-size:16px;line-height:1;}
+  .card .mid{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:32px;opacity:.9;}
+  .card .bot{transform:rotate(180deg);align-self:flex-end;}
+  .card.suit-Hearts{color:var(--hearts);}
+  .card.suit-Diamonds{color:var(--diamonds);}
+  .card.suit-Clubs{color:var(--clubs);}
+  .card.suit-Spades{color:var(--spades);}
+  .card .tag{position:absolute;bottom:1px;left:0;right:0;text-align:center;font-size:6px;font-weight:800;font-family:'Press Start 2P';
+    letter-spacing:0;color:#1a1030;background:rgba(255,210,63,.75);border-radius:3px;margin:0 6px;padding:1px 0;}
+  .card .seal{position:absolute;top:2px;right:3px;width:9px;height:9px;border-radius:50%;border:1px solid #000;}
+  .card.enh-glass{background:linear-gradient(160deg,#eaffff,#a9e9ff);}
+  .card.enh-steel{background:linear-gradient(160deg,#f2f2f2,#c3c3d0);}
+  .card.enh-gold{background:linear-gradient(160deg,#fff2c0,#ffd23f);}
+  .card.enh-stone{background:linear-gradient(160deg,#d8d0c0,#a89c88);}
+  .card.edition-foil{box-shadow:0 4px 0 rgba(0,0,0,.4), 0 0 10px 2px rgba(63,211,255,.8);}
+  .card.edition-holo{box-shadow:0 4px 0 rgba(0,0,0,.4), 0 0 12px 3px rgba(255,95,229,.8);}
+  .card.edition-poly{box-shadow:0 4px 0 rgba(0,0,0,.4), 0 0 14px 3px rgba(255,182,63,.85);}
+  .card.debuffed{filter:grayscale(1) brightness(.6);}
+
+  #actions{display:flex;justify-content:center;gap:14px;margin-top:8px;}
+  #actions button{padding:12px 22px;font-size:12px;border-radius:5px;}
+
+  /* ---- deck pile widget ---- */
+  #deckPile{position:absolute;right:16px;bottom:14px;display:flex;flex-direction:column;align-items:center;
+    gap:4px;cursor:pointer;z-index:8;}
+  #deckPile:active{transform:scale(.96);}
+  #deckBack{width:56px;height:80px;border-radius:7px;border:3px solid #000;position:relative;
+    background:repeating-linear-gradient(45deg,#3a1e66 0 8px,#2a1050 8px 16px);
+    box-shadow:2px 2px 0 rgba(0,0,0,.5), 4px 4px 0 rgba(0,0,0,.35), 6px 6px 0 rgba(0,0,0,.2);}
+  #deckBack::after{content:'★';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    font-size:22px;color:var(--gold);text-shadow:0 2px 0 #000;}
+  #deckCount{font-family:'Press Start 2P';font-size:10px;color:var(--gold);background:rgba(8,3,20,.8);
+    border:2px solid var(--gold-dim);border-radius:6px;padding:2px 8px;}
+  #deckViewOverlay{position:absolute;inset:0;background:rgba(8,3,20,.94);display:none;flex-direction:column;
+    align-items:center;overflow-y:auto;padding:24px 12px;z-index:55;}
+  #deckGrid{display:flex;flex-direction:column;gap:10px;max-width:640px;width:100%;margin-bottom:16px;}
+  .deckSuitRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--panel);border:2px solid #3a1e66;
+    border-radius:8px;padding:8px;}
+  .deckSuitLabel{width:28px;font-size:20px;text-align:center;flex-shrink:0;}
+  .deckMini{width:30px;height:42px;border-radius:4px;border:2px solid #000;background:#fdfaf0;display:flex;
+    align-items:center;justify-content:center;font-family:'Press Start 2P';font-size:9px;flex-shrink:0;}
+  .deckMini.used{opacity:.22;filter:grayscale(1);}
+
+  /* ---- overlays ---- */
+  #shopOverlay,#blindOverlay,#endOverlay,#saveOverlay,#packOverlay{position:absolute;inset:0;background:rgba(8,3,20,.94);
+    display:none;flex-direction:column;align-items:center;overflow-y:auto;padding:24px 12px;z-index:50;}
+  .shoptitle{font-size:18px;font-family:'Press Start 2P';color:var(--gold);margin-bottom:4px;letter-spacing:.02em;text-shadow:2px 2px 0 #000;}
+  .shopsub{color:var(--dim);font-size:15px;margin-bottom:14px;}
+  .shop-balance{position:sticky;top:0;background:var(--gold);color:#3a2a05;font-family:'Press Start 2P';
+    font-size:14px;padding:8px 18px;border-radius:20px;border:3px solid #000;box-shadow:4px 4px 0 rgba(0,0,0,.4);
+    margin-bottom:14px;z-index:5;}
+  #shopItems{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;max-width:960px;margin-bottom:10px;}
+  .shopcard{width:96px;background:var(--panel);border:3px solid #4a1f8a;border-radius:8px;padding:6px;
+    display:flex;flex-direction:column;align-items:center;gap:5px;box-shadow:4px 4px 0 rgba(0,0,0,.4);
+    cursor:grab;user-select:none;-webkit-user-select:none;position:relative;}
+  .shopcard.dragsrc-hidden{visibility:hidden;}
+  .shopcard .sicon{width:84px;height:96px;border:3px solid #000;border-radius:6px;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;font-size:9px;font-family:'Press Start 2P';text-align:center;padding:4px;gap:6px;color:#fff;line-height:1.3;}
+  .shopcard .sicon .sname{font-size:8px;}
+  .shopcard .sprice{color:var(--gold);font-weight:800;font-size:14px;font-family:'Press Start 2P';
+    background:#000;border-radius:10px;padding:3px 10px;}
+  .shopcard .staphint{font-size:10px;color:var(--dim);text-align:center;}
+  #packSectionTitle{color:var(--dim);font-size:11px;font-family:'Press Start 2P';margin:6px 0;letter-spacing:.05em;}
+  #shopPacks{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;max-width:960px;margin-bottom:10px;}
+  #shopRow2{display:flex;gap:20px;flex-wrap:wrap;justify-content:center;max-width:960px;margin-bottom:16px;}
+  .vouchercard{width:130px;background:var(--panel2);border:3px solid var(--gold-dim);border-radius:8px;padding:8px;
+    text-align:center;box-shadow:4px 4px 0 rgba(0,0,0,.4);cursor:grab;user-select:none;-webkit-user-select:none;}
+  .vouchercard .vname{color:var(--gold);font-weight:800;font-size:10px;font-family:'Press Start 2P';}
+  .vouchercard .vprice{color:var(--gold);font-weight:800;font-size:13px;font-family:'Press Start 2P';margin-top:4px;background:#000;border-radius:10px;padding:3px 10px;display:inline-block;}
+  .vouchercard .vtap{font-size:10px;color:var(--dim);margin-top:4px;}
+  #shopBottom{display:flex;gap:10px;margin-top:auto;padding-top:10px;}
+
+  .blindpick{display:flex;gap:18px;margin-top:16px;flex-wrap:wrap;justify-content:center;}
+  .blindcard{width:200px;background:var(--panel);border:3px solid #4a1f8a;border-radius:10px;padding:14px;text-align:center;box-shadow:4px 4px 0 rgba(0,0,0,.4);}
+  .blindcard.boss{border-color:var(--mult);}
+  .blindcard.upcoming{opacity:.5;transform:scale(.94);}
+  .blindcard .upcomingTag{font-family:'Press Start 2P';font-size:8px;color:var(--dim);margin-bottom:6px;letter-spacing:.03em;}
+  .blindcard h3{margin:4px 0;color:var(--gold);font-family:'Press Start 2P';font-size:13px;}
+  .blindcard .bdesc{font-size:12px;color:var(--dim);min-height:32px;}
+  .blindcard .breq{font-size:20px;font-weight:800;margin:6px 0;color:#fff;}
+
+  #endOverlay h1{color:var(--gold);font-size:24px;font-family:'Press Start 2P';text-shadow:3px 3px 0 #000;}
+  #endOverlay p{color:var(--ink);max-width:420px;text-align:center;font-size:16px;}
+
+  #saveOverlay textarea{width:600px;max-width:90vw;height:160px;background:#0d0620;color:#8affab;
+    border:3px solid var(--gold-dim);border-radius:5px;font-family:monospace;font-size:11px;padding:8px;}
+  .savebox{background:var(--panel);border:3px solid #4a1f8a;border-radius:10px;padding:16px;margin:10px;
+    width:640px;max-width:92vw;text-align:center;box-shadow:4px 4px 0 rgba(0,0,0,.4);}
+
+  .shortcode-box{background:#0d0620;border:3px solid var(--gold);border-radius:8px;padding:14px;margin:10px 0;}
+  .shortcode-label{font-family:'Press Start 2P';font-size:10px;color:var(--dim);margin-bottom:8px;letter-spacing:.05em;}
+  .shortcode-text{font-family:monospace;font-size:20px;color:var(--gold);letter-spacing:.06em;word-break:break-all;
+    background:#160a2e;border:2px solid #3a1e66;border-radius:6px;padding:10px;margin-bottom:10px;}
+  .shortcode-input{width:100%;max-width:420px;font-family:monospace;font-size:16px;letter-spacing:.04em;
+    background:#0d0620;color:var(--gold);border:3px solid var(--gold-dim);border-radius:6px;padding:10px;
+    text-align:center;text-transform:uppercase;}
+
+  ::-webkit-scrollbar{width:10px;}
+  ::-webkit-scrollbar-thumb{background:#4a1f8a;border-radius:6px;}
+
+  .flash{position:fixed;left:50%;top:20px;transform:translateX(-50%);background:#0d0620;border:3px solid var(--gold);
+    color:var(--gold);padding:8px 16px;border-radius:6px;font-size:11px;font-family:'Press Start 2P';z-index:999;
+    opacity:0;transition:opacity .3s;}
+  .flash.show{opacity:1;}
+
+  /* ---- drag & drop ---- */
+  .drag-ghost{opacity:.95;transform-origin:center;filter:drop-shadow(0 8px 10px rgba(0,0,0,.6));}
+  #dropZoneBar{position:fixed;left:0;right:0;bottom:0;z-index:300;display:flex;gap:16px;justify-content:center;
+    padding:18px 12px calc(18px + env(safe-area-inset-bottom));pointer-events:none;
+    background:linear-gradient(0deg, rgba(0,0,0,.5), transparent);}
+  #dropZoneBar.hidden{display:none;}
+  .dropzone{background:rgba(20,8,40,.94);border:4px dashed var(--gold);border-radius:12px;
+    padding:16px 20px;font-family:'Press Start 2P';font-size:11px;color:var(--gold);min-width:120px;
+    text-align:center;pointer-events:auto;transition:transform .1s, background .1s;}
+  .dropzone.danger{border-color:var(--mult);color:var(--mult);}
+  .dropzone.good{border-color:var(--uncommon);color:var(--uncommon);}
+  .dropzone.hover{transform:scale(1.08);background:rgba(255,255,255,.15);}
+
+  /* ---- tap-to-inspect tooltip with action buttons ---- */
+  #tooltip.pinned{pointer-events:auto;}
+  #tooltip .tipbtns{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;}
+  #tooltip .tipbtns button{font-size:10px;padding:9px 12px;min-height:34px;}
+
+  /* pack opening */
+  #packRow{display:flex;gap:22px;justify-content:center;margin:24px 0;flex-wrap:wrap;}
+  .packcard{width:110px;height:150px;perspective:700px;cursor:pointer;}
+  .packcard .inner{position:relative;width:100%;height:100%;transition:transform .55s;transform-style:preserve-3d;}
+  .packcard.revealed .inner{transform:rotateY(180deg);}
+  .packcard.chosen .inner{outline:4px solid var(--gold);}
+  .packcard .face{position:absolute;inset:0;backface-visibility:hidden;border:3px solid #000;border-radius:8px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px;text-align:center;
+    box-shadow:4px 4px 0 rgba(0,0,0,.4);}
+  .packcard .front{background:repeating-linear-gradient(45deg,#ff5fd1 0 10px,#2a0f52 10px 20px);}
+  .packcard .back{transform:rotateY(180deg);background:var(--panel2);gap:5px;}
+  .packcard .back .pname{font-size:9px;font-family:'Press Start 2P';color:#fff;line-height:1.3;}
+  .packcard .back .pdesc{font-size:11px;color:var(--dim);}
+  #packHint{color:var(--gold);font-family:'Press Start 2P';font-size:12px;margin-bottom:6px;text-align:center;}
+
+  select{font-family:inherit;background:var(--panel);color:var(--ink);border:2px solid #4a1f8a;border-radius:4px;padding:4px;}
+
+  /* ---- welcome / dashboard ---- */
+  #welcomeOverlay,#howToOverlay,#settingsOverlay{position:absolute;inset:0;z-index:80;background:
+      radial-gradient(ellipse at 50% 20%, #3a1a6b 0%, var(--bg) 55%, var(--bg2) 100%);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px 14px;
+    overflow-y:auto;text-align:center;}
+  #welcomeOverlay.hidden,#howToOverlay.hidden,#settingsOverlay.hidden{display:none;}
+  .logo{font-family:'Press Start 2P';font-size:clamp(22px,6vw,42px);color:var(--gold);
+    text-shadow:4px 4px 0 #000, 0 0 24px rgba(255,210,63,.5);line-height:1.5;letter-spacing:.02em;}
+  .logo .sub2{display:block;font-size:.4em;color:var(--edge);margin-top:8px;text-shadow:3px 3px 0 #000;}
+  .logo-suits{margin:18px 0;font-size:clamp(20px,5vw,34px);letter-spacing:14px;}
+  .logo-suits span:nth-child(1){color:var(--hearts);} .logo-suits span:nth-child(2){color:var(--diamonds);}
+  .logo-suits span:nth-child(3){color:var(--clubs);} .logo-suits span:nth-child(4){color:var(--spades);}
+  .dash-tagline{color:var(--dim);font-size:16px;max-width:480px;margin:0 auto 26px;}
+  .dash-btns{display:flex;flex-direction:column;gap:14px;width:min(320px,86vw);}
+  .dash-btns button{padding:16px 10px;font-size:13px;width:100%;}
+  .dash-foot{margin-top:22px;color:var(--dim);font-size:12px;max-width:420px;}
+  .howto-box{background:var(--panel);border:3px solid #4a1f8a;border-radius:10px;padding:20px;max-width:560px;width:92vw;
+    box-shadow:6px 6px 0 rgba(0,0,0,.4);text-align:left;}
+  .howto-box h2{font-family:'Press Start 2P';font-size:14px;color:var(--gold);margin-top:0;}
+  .howto-box h4{font-family:'Press Start 2P';font-size:11px;color:var(--uncommon);margin-bottom:4px;}
+  .howto-box p{font-size:15px;color:var(--ink);margin:4px 0 14px;line-height:1.4;}
+  .howto-box button{margin-top:6px;}
+
+  /* ---- settings screen ---- */
+  .settingsRow{display:flex;align-items:center;justify-content:space-between;gap:14px;
+    background:var(--panel2);border:2px solid #3a1e66;border-radius:8px;padding:12px 14px;margin-bottom:10px;}
+  .settingsName{font-family:'Press Start 2P';font-size:11px;color:var(--gold);margin-bottom:4px;}
+  .settingsDesc{font-size:13px;color:var(--dim);}
+  .switch{position:relative;display:inline-block;width:56px;height:30px;flex-shrink:0;}
+  .switch input{opacity:0;width:0;height:0;}
+  .switch .slider{position:absolute;cursor:pointer;inset:0;background:#3a1e66;border:2px solid #000;
+    border-radius:30px;transition:background .2s;}
+  .switch .slider::before{content:'';position:absolute;height:20px;width:20px;left:3px;top:2px;
+    background:#fff;border:2px solid #000;border-radius:50%;transition:transform .2s;}
+  .switch input:checked+.slider{background:var(--uncommon);}
+  .switch input:checked+.slider::before{transform:translateX(26px);}
+
+  /* ---- black & white mode ---- */
+  #app.bw-mode{filter:grayscale(1) contrast(1.05);}
+
+  /* ---- no-animation mode: kill css transitions/animations globally ---- */
+  #app.no-anim-css *{transition-duration:0s !important;animation-duration:0s !important;}
+
+  /* ---- responsive: tablets / phones ---- */
+  @media (max-width:760px){
+    html,body{font-size:16px;}
+    #hud{gap:6px;padding:6px 8px;}
+    .hud-box{min-width:56px;padding:4px 7px;}
+    .hud-box .lbl{font-size:7px;}
+    .hud-box .val{font-size:15px;}
+    .hud-box.blind{min-width:110px;}
+    .hud-box.blind .val{font-size:11px;}
+    #scorebar{min-width:120px;padding:4px 8px;}
+    #scorebar .cur{font-size:15px;}
+    #scorebar .tgt{font-size:12px;}
+    #topbtns button{padding:6px 8px;font-size:8px;}
+    #rail{padding:6px 8px;gap:8px;min-height:78px;}
+    .joker,.consumable,.empty-slot{width:50px;height:70px;}
+    .joker .name,.consumable .name{font-size:7px;}
+    .card{width:52px;height:76px;margin-left:-18px;border-radius:5px;}
+    .card .rank{font-size:12px;}
+    .card .mid{font-size:20px;}
+    .card .tag{font-size:5px;}
+    #handinfo{font-size:10px;top:110px;}
+    #scorefx{font-size:16px;top:44px;}
+    #playedRow{top:8px;gap:6px;}
+    #actions{gap:8px;}
+    #actions button{padding:12px 14px;font-size:10px;}
+    .shopcard{width:98px;}
+    .shopcard .sicon{width:60px;height:80px;}
+    .blindcard{width:88vw;}
+    .packcard{width:84px;height:114px;}
+    .logo-suits{letter-spacing:8px;}
+    #deckPile{right:8px;bottom:8px;}
+    #deckBack{width:40px;height:58px;}
+    #deckBack::after{font-size:16px;}
+    #deckCount{font-size:8px;}
+  }
+  @media (max-width:420px){
+    .card{width:44px;height:66px;margin-left:-16px;}
+    .card .rank{font-size:10px;}
+    .card .mid{font-size:16px;}
+    .joker,.consumable,.empty-slot{width:44px;height:62px;}
+  }
+
+  button,.card,.joker,.consumable,.packcard{touch-action:manipulation;-webkit-touch-callout:none;}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div id="welcomeOverlay">
+    <div class="logo">PRACTICE TABLE<span class="sub2">an arcade poker roguelike</span></div>
+    <div class="logo-suits"><span>♥</span><span>♦</span><span>♣</span><span>♠</span></div>
+    <div class="dash-tagline">Build Joker synergies, level up hands with Planet cards, crack open Booster Packs, and beat all 8 Antes — a free sandbox to test builds before your tournament.</div>
+    <div class="dash-btns">
+      <button class="btn-gold" id="btnDashNew">NEW RUN</button>
+      <button class="btn-teal" id="btnDashLoad">CONTINUE FROM SAVE</button>
+      <button class="btn-dim" id="btnDashHow">HOW TO PLAY</button>
+      <button class="btn-dim" id="btnDashSettings">SETTINGS</button>
+    </div>
+    <div class="dash-foot">Nothing here touches any other game or account — this is a standalone practice sandbox. Use SAVE any time to export your run as a text file, and CONTINUE FROM SAVE to resume it later.</div>
+  </div>
+
+  <div id="settingsOverlay" class="hidden">
+    <div class="howto-box">
+      <h2>SETTINGS</h2>
+      <div class="settingsRow">
+        <div><div class="settingsName">COLOR</div><div class="settingsDesc">Turn off for a plain black &amp; white look.</div></div>
+        <label class="switch"><input type="checkbox" id="toggleColor" checked><span class="slider"></span></label>
+      </div>
+      <div class="settingsRow">
+        <div><div class="settingsName">ANIMATIONS</div><div class="settingsDesc">Turn off to resolve hands, packs, and deals instantly.</div></div>
+        <label class="switch"><input type="checkbox" id="toggleAnim" checked><span class="slider"></span></label>
+      </div>
+      <div class="settingsRow">
+        <div><div class="settingsName">SOUND EFFECTS</div><div class="settingsDesc">Turn off to mute all game sounds.</div></div>
+        <label class="switch"><input type="checkbox" id="toggleSound" checked><span class="slider"></span></label>
+      </div>
+      <button class="btn-gold" id="btnCloseSettings" style="margin-top:16px;">BACK</button>
+    </div>
+  </div>
+
+  <div id="howToOverlay" class="hidden">
+    <div class="howto-box">
+      <h2>HOW TO PLAY</h2>
+      <h4>GOAL</h4>
+      <p>Each round you face a Blind with a target score. Play poker hands from your dealt cards to reach that score before you run out of Hands.</p>
+      <h4>PLAYING A HAND</h4>
+      <p>Select 1–5 cards from your hand and hit PLAY HAND. Your hand type (Pair, Flush, etc.) sets base Chips and Mult, which combine with card values, Enhancements, Editions, Seals, and Jokers. Final score = Chips × Mult.</p>
+      <h4>DISCARDING</h4>
+      <p>Not happy with your cards? Select up to 5 and hit DISCARD to swap them for new ones — you get a limited number per round.</p>
+      <h4>JOKERS &amp; ITEMS</h4>
+      <p>Jokers (top-left rail) passively boost your scoring every hand. Tarot/Planet/Spectral cards (top-right rail) are one-time-use items — Planets permanently level up a hand type, Tarots reshape your cards, Spectrals do something stranger.</p>
+      <h4>THE SHOP</h4>
+      <p>After beating a Blind, spend your money on Jokers, single cards, Vouchers (permanent upgrades), or Booster Packs — packs reveal several cards face-down and let you pick your favorites.</p>
+      <h4>SAVING PROGRESS</h4>
+      <p>Hit SAVE any time to get a short write-down code (or a full text backup). Use CONTINUE FROM SAVE on this screen — or LOAD in-game — to enter that code and pick up exactly where you left off.</p>
+      <button class="btn-gold" id="btnCloseHowTo">BACK</button>
+    </div>
+  </div>
+
+  <div id="hud">
+    <div class="hud-box"><div class="lbl">Money</div><div class="val" id="hMoney">$4</div></div>
+    <div class="hud-box"><div class="lbl">Ante</div><div class="val" id="hAnte">1/8</div></div>
+    <div class="hud-box blind"><div class="lbl">Blind</div><div class="val" id="hBlind">Small Blind</div></div>
+    <div id="scorebar">
+      <div class="lbl">Score</div>
+      <div class="nums"><span class="cur" id="hScore">0</span><span class="tgt" id="hTarget">/ 300</span></div>
+      <div class="fill" id="hFill" style="width:0%"></div>
+    </div>
+    <div class="hud-box"><div class="lbl">Hands</div><div class="val" id="hHands">4</div></div>
+    <div class="hud-box"><div class="lbl">Discards</div><div class="val" id="hDiscards">3</div></div>
+    <div id="topbtns">
+      <button class="btn-dim" id="btnSave">SAVE</button>
+      <button class="btn-dim" id="btnLoad">LOAD</button>
+      <button class="btn-dim" id="btnSettingsIngame">⚙</button>
+      <button class="btn-dim" id="btnMenu">MENU</button>
+    </div>
+  </div>
+
+  <div id="rail">
+    <div class="railgroup"><span class="glbl">JOKERS</span><div id="jokerRow" style="display:flex;gap:6px;"></div></div>
+    <div style="width:2px;align-self:stretch;background:#3a1e66;"></div>
+    <div class="railgroup"><span class="glbl">ITEMS</span><div id="consRow" style="display:flex;gap:6px;"></div></div>
+  </div>
+
+  <div id="table">
+    <div id="playedRow"></div>
+    <div id="scorefx"></div>
+    <div id="handinfo"></div>
+    <div id="deckPile">
+      <div id="deckBack"></div>
+      <div id="deckCount">52/52</div>
+    </div>
+    <div id="handWrap"><div id="handRow"></div></div>
+    <div id="actions">
+      <button class="btn-red" id="btnDiscard">DISCARD</button>
+      <button class="btn-gold" id="btnPlay">PLAY HAND</button>
+      <button class="btn-dim" id="btnSort">SORT: RANK</button>
+    </div>
+  </div>
+
+  <div id="deckViewOverlay">
+    <div class="shoptitle">DECK — <span id="deckViewCount">52/52</span> LEFT</div>
+    <div class="shopsub">Cards still available this round are bright; used/discarded cards are dimmed.</div>
+    <div id="deckGrid"></div>
+    <div id="shopBottom"><button class="btn-gold" id="btnCloseDeckView">CLOSE</button></div>
+  </div>
+
+  <div id="blindOverlay">
+    <div class="shoptitle">CHOOSE YOUR BLIND</div>
+    <div class="shopsub" id="blindSub"></div>
+    <div class="blindpick" id="blindPick"></div>
+  </div>
+
+  <div id="shopOverlay">
+    <div class="shoptitle">THE SHOP</div>
+    <div class="shop-balance">💰 $<span id="shopMoneyDisplay">0</span></div>
+    <div class="shopsub">Tap a card to inspect it · drag it down to buy · Reroll cost: $<span id="rerollCost">5</span></div>
+    <div id="shopItems"></div>
+    <div id="packSectionTitle">— BOOSTER PACKS —</div>
+    <div id="shopPacks"></div>
+    <div id="shopRow2"></div>
+    <div id="shopBottom">
+      <button class="btn-teal" id="btnReroll">REROLL</button>
+      <button class="btn-gold" id="btnLeaveShop">NEXT BLIND →</button>
+    </div>
+  </div>
+
+  <div id="packOverlay">
+    <div class="shoptitle" id="packTitle">OPENING PACK</div>
+    <div class="shop-balance">💰 $<span id="packMoneyDisplay">0</span></div>
+    <div id="packHint"></div>
+    <div id="packRow"></div>
+    <div id="shopBottom">
+      <button class="btn-dim" id="btnSkipPack">SKIP REST</button>
+      <button class="btn-gold" id="btnConfirmPack">CONFIRM</button>
+    </div>
+  </div>
+
+  <div id="endOverlay">
+    <h1 id="endTitle">RUN OVER</h1>
+    <p id="endText"></p>
+    <div style="display:flex;gap:10px;margin-top:14px;">
+      <button class="btn-gold" id="btnNewRun">START NEW RUN</button>
+      <button class="btn-dim" id="btnEndToMenu">MAIN MENU</button>
+    </div>
+  </div>
+
+  <div id="saveOverlay">
+    <div class="savebox" id="saveBoxExport" style="display:none;">
+      <div class="shoptitle" style="font-size:14px;">SAVE YOUR RUN</div>
+      <p style="color:var(--dim);font-size:14px;">Write down or copy the SHORT CODE below to resume later — no file needed. The full text export underneath is an alternative backup.</p>
+      <div class="shortcode-box">
+        <div class="shortcode-label">SHORT CODE</div>
+        <div class="shortcode-text" id="shortCodeText">—</div>
+        <button class="btn-gold" id="btnCopyCode">COPY CODE</button>
+      </div>
+      <p style="color:var(--dim);font-size:13px;margin-top:16px;">Full text backup (optional):</p>
+      <textarea id="saveText" readonly></textarea><br>
+      <button class="btn-gold" id="btnDownload" style="margin-top:8px;">DOWNLOAD .TXT</button>
+      <button class="btn-dim" id="btnCloseSave">CLOSE</button>
+    </div>
+    <div class="savebox" id="saveBoxImport" style="display:none;">
+      <div class="shoptitle" style="font-size:14px;">RESUME A RUN</div>
+      <p style="color:var(--dim);font-size:14px;">Type or paste your SHORT CODE:</p>
+      <input type="text" id="shortCodeInput" placeholder="e.g. K7XPQ-2MN4R-8ZQTS" class="shortcode-input">
+      <button class="btn-gold" id="btnLoadCode" style="margin-top:8px;">LOAD CODE</button>
+      <p style="color:var(--dim);font-size:13px;margin-top:18px;">...or use a full text/.txt backup instead:</p>
+      <input type="file" id="fileInput" accept=".txt,.json"><br><br>
+      <textarea id="loadText" placeholder="...or paste full save text here"></textarea><br>
+      <button class="btn-gold" id="btnDoImport" style="margin-top:8px;">LOAD TEXT SAVE</button>
+      <button class="btn-dim" id="btnCloseLoad">CANCEL</button>
+    </div>
+  </div>
+
+  <div id="tooltip"></div>
+  <div id="dropZoneBar" class="hidden"></div>
+  <div class="flash" id="flash"></div>
+</div>
+
+<script>
+/* =====================================================================
+   PRACTICE TABLE — an original poker roguelike deckbuilder engine
+   (independent implementation inspired by the "chips x mult, jokers,
+   tarot/planet cards, booster packs" genre; all names/art/icons here
+   are original pixel-art, not reproductions of any specific game)
+===================================================================== */
+
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+
+/* ---------- user settings: color / animations / sound ---------- */
+const SETTINGS = { color:true, animations:true, sound:true };
+function applySettings(){
+  const app=document.getElementById('app');
+  app.classList.toggle('bw-mode', !SETTINGS.color);
+  app.classList.toggle('no-anim-css', !SETTINGS.animations);
+}
+
+/* ---------- sound effects (synthesized, no audio files needed) ---------- */
+let _actx=null;
+function ac(){
+  if(!_actx) _actx = new (window.AudioContext||window.webkitAudioContext)();
+  if(_actx.state==='suspended') _actx.resume();
+  return _actx;
+}
+function tone(freq,dur,type,vol,delay){
+  if(!SETTINGS.sound) return;
+  type=type||'square'; vol=vol==null?0.13:vol; delay=delay||0;
+  try{
+    const ctx=ac(); const t0=ctx.currentTime+delay;
+    const osc=ctx.createOscillator(); const gain=ctx.createGain();
+    osc.type=type; osc.frequency.setValueAtTime(freq,t0);
+    gain.gain.setValueAtTime(0,t0);
+    gain.gain.linearRampToValueAtTime(vol,t0+0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(t0); osc.stop(t0+dur+0.02);
+  }catch(e){}
+}
+function noiseBurst(dur,vol,delay){
+  if(!SETTINGS.sound) return;
+  vol=vol==null?0.1:vol; delay=delay||0;
+  try{
+    const ctx=ac(); const t0=ctx.currentTime+delay;
+    const bufSize=Math.floor(ctx.sampleRate*dur);
+    const buf=ctx.createBuffer(1,bufSize,ctx.sampleRate);
+    const data=buf.getChannelData(0);
+    for(let i=0;i<bufSize;i++) data[i]=(Math.random()*2-1)*(1-i/bufSize);
+    const src=ctx.createBufferSource(); src.buffer=buf;
+    const gain=ctx.createGain(); gain.gain.setValueAtTime(vol,t0);
+    gain.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+    src.connect(gain); gain.connect(ctx.destination);
+    src.start(t0);
+  }catch(e){}
+}
+const sfx = {
+  select:()=>tone(520,0.06,'square',0.08),
+  deselect:()=>tone(340,0.06,'square',0.07),
+  play:()=>{tone(392,0.09,'square',0.12); tone(523,0.12,'square',0.12,0.07);},
+  cardTick:(i)=>tone(440+i*24,0.11,'square',0.12),
+  jokerChime:()=>{tone(660,0.1,'triangle',0.14); tone(880,0.14,'triangle',0.12,0.06);},
+  xmult:()=>{tone(300,0.08,'sawtooth',0.12); tone(500,0.08,'sawtooth',0.12,0.06); tone(700,0.16,'sawtooth',0.14,0.12);},
+  total:()=>{tone(523,0.16,'square',0.15); tone(659,0.16,'square',0.15,0.08); tone(784,0.3,'square',0.17,0.16);},
+  discard:()=>noiseBurst(0.18,0.1),
+  buy:()=>{tone(880,0.05,'square',0.12); tone(1046,0.09,'square',0.12,0.05);},
+  sell:()=>{tone(700,0.05,'square',0.1); tone(500,0.09,'square',0.1,0.05);},
+  error:()=>{tone(160,0.18,'sawtooth',0.14);},
+  win:()=>{[523,659,784,1046].forEach((f,i)=>tone(f,0.18,'square',0.15,i*0.11));},
+  lose:()=>{[400,340,280,220].forEach((f,i)=>tone(f,0.22,'sawtooth',0.13,i*0.12));},
+  packFlip:(i)=>tone(600+i*40,0.07,'triangle',0.1,i*0.02),
+  drop:()=>{tone(440,0.05,'square',0.1); tone(220,0.09,'square',0.1,0.04);},
+};
+
+/* ---------- pixel icon glyphs ---------- */
+const GLYPHS = {
+  heart:   [".##..##.","########","########",".######.","..####..","...##...","........","........"],
+  diamond: ["...##...","..####..",".######.","########",".######.","..####..","...##...","........"],
+  clover:  [".##.##..","########","########","..####..","..####..","...##...","........","........"],
+  spade:   ["...##...","..####..",".######.","########",".######.","...##...","..####..","........"],
+  star:    ["...##...","...##...","########",".######.","..####..",".#....#.","#......#","........"],
+  bolt:    ["....##..","...##...","..##....","########","....##..","...##...","..##....","........"],
+  gem:     ["..####..",".######.","########",".######.","..####..","...##...","........","........"],
+  crown:   ["#.#.#.#.","########","########",".######.","........","........","........","........"],
+  ghost:   [".######.","########","#.####.#","########","########","#.#..#.#","#......#","........"],
+  orb:     ["..####..",".#....#.","#..##..#","########","#..##..#",".#....#.","..####..","........"],
+  crystal: ["..####..",".######.","########",".######.","..####..","...##...","..####..","........"],
+  box:     ["########","#..##..#","#..##..#","########","#..##..#","#..##..#","########","........"],
+  hglass:  ["########",".######.","..####..","...##...","..####..",".######.","########","........"],
+  coin:    [".######.","########","#.####.#","#.####.#","#.####.#","########",".######.","........"],
+};
+function pixIconSVG(key, color, sizePx){
+  sizePx = sizePx||30;
+  const rows = (GLYPHS[key]||GLYPHS.star).map(r=>r.padEnd(8,'.').slice(0,8));
+  const w=8,h=rows.length;
+  let rects='';
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++) if(rows[y][x]==='#') rects+='<rect x="'+x+'" y="'+y+'" width="1" height="1" fill="'+color+'"/>';
+  return '<svg viewBox="0 0 8 '+h+'" width="'+sizePx+'" height="'+sizePx+'" shape-rendering="crispEdges" style="image-rendering:pixelated;">'+rects+'</svg>';
+}
+
+/* ---------- constants ---------- */
+const SUITS = ['Hearts','Diamonds','Clubs','Spades'];
+const SUIT_SYMS = {Hearts:'♥',Diamonds:'♦',Clubs:'♣',Spades:'♠'};
+const SUIT_HEX = {Hearts:'#ff3f6b',Diamonds:'#ffa93f',Clubs:'#3ff08c',Spades:'#5f7fff'};
+const RANKS = ['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
+const RANK_ORDER = {}; RANKS.forEach((r,i)=>RANK_ORDER[r]=i+2);
+const RANK_CHIPS = {'2':2,'3':3,'4':4,'5':5,'6':6,'7':7,'8':8,'9':9,'10':10,'J':10,'Q':10,'K':10,'A':11};
+
+const HAND_TYPES = [
+  {id:'high_card', name:'High Card', baseChips:5, baseMult:1, chipInc:10, multInc:1},
+  {id:'pair', name:'Pair', baseChips:10, baseMult:2, chipInc:15, multInc:1},
+  {id:'two_pair', name:'Two Pair', baseChips:20, baseMult:2, chipInc:20, multInc:1},
+  {id:'three_kind', name:'Three of a Kind', baseChips:30, baseMult:3, chipInc:20, multInc:2},
+  {id:'straight', name:'Straight', baseChips:30, baseMult:4, chipInc:30, multInc:3},
+  {id:'flush', name:'Flush', baseChips:35, baseMult:4, chipInc:15, multInc:2},
+  {id:'full_house', name:'Full House', baseChips:40, baseMult:4, chipInc:25, multInc:2},
+  {id:'four_kind', name:'Four of a Kind', baseChips:60, baseMult:7, chipInc:30, multInc:3},
+  {id:'straight_flush', name:'Straight Flush', baseChips:100, baseMult:8, chipInc:40, multInc:4},
+  {id:'five_kind', name:'Five of a Kind', baseChips:120, baseMult:12, chipInc:35, multInc:3},
+  {id:'flush_house', name:'Flush House', baseChips:140, baseMult:14, chipInc:40, multInc:4},
+  {id:'flush_five', name:'Flush Five', baseChips:160, baseMult:16, chipInc:50, multInc:5},
+];
+const HAND_BY_ID = {}; HAND_TYPES.forEach(h=>HAND_BY_ID[h.id]=h);
+
+/* ---------- joker definitions ---------- */
+const JOKER_DEFS = [
+  {id:'lantern', name:'Lantern', rarity:'common', cost:4, glyph:'gem', desc:'+30 Chips.',
+    hook:'passive', calc:()=>({chips:30})},
+  {id:'brawler', name:'Brawler', rarity:'common', cost:4, glyph:'star', desc:'+4 Mult.',
+    hook:'passive', calc:()=>({mult:4})},
+  {id:'tidesuit_h', name:'Heartsong', rarity:'common', cost:4, glyph:'heart', desc:'+3 Mult for each scoring Heart.',
+    hook:'card', calc:(card)=>card.suit==='Hearts'?{mult:3}:{}},
+  {id:'tidesuit_d', name:'Diamond Ledger', rarity:'common', cost:4, glyph:'diamond', desc:'+3 Chips for each scoring Diamond, and +$1 when one scores.',
+    hook:'card', calc:(card)=>card.suit==='Diamonds'?{chips:3,money:1}:{}},
+  {id:'tidesuit_c', name:'Clover Edge', rarity:'common', cost:4, glyph:'clover', desc:'+3 Mult for each scoring Club.',
+    hook:'card', calc:(card)=>card.suit==='Clubs'?{mult:3}:{}},
+  {id:'tidesuit_s', name:'Spade Weight', rarity:'common', cost:4, glyph:'spade', desc:'+6 Chips for each scoring Spade.',
+    hook:'card', calc:(card)=>card.suit==='Spades'?{chips:6}:{}},
+  {id:'facevalue', name:'Face Value', rarity:'common', cost:5, glyph:'crown', desc:'+5 Mult for each scoring face card (J,Q,K).',
+    hook:'card', calc:(card)=>['J','Q','K'].includes(card.rank)?{mult:5}:{}},
+  {id:'acehigh', name:'Ace High', rarity:'common', cost:5, glyph:'star', desc:'+8 Mult for each scoring Ace.',
+    hook:'card', calc:(card)=>card.rank==='A'?{mult:8}:{}},
+  {id:'lowroller', name:'Low Roller', rarity:'common', cost:5, glyph:'coin', desc:'+20 Chips for each scoring card ranked 6 or lower.',
+    hook:'card', calc:(card)=>RANK_CHIPS[card.rank]<=6?{chips:20}:{}},
+  {id:'pairbond', name:'Pair Bond', rarity:'uncommon', cost:6, glyph:'bolt', desc:'x1.5 Mult if hand played is a Pair or better pair-type.',
+    hook:'hand', calc:(ctx)=>['pair','two_pair','full_house','four_kind','flush_house'].includes(ctx.handType.id)?{xmult:1.5}:{}},
+  {id:'straightarrow', name:'Straight Arrow', rarity:'uncommon', cost:6, glyph:'bolt', desc:'x2 Mult if hand played is a Straight or Straight Flush.',
+    hook:'hand', calc:(ctx)=>['straight','straight_flush'].includes(ctx.handType.id)?{xmult:2}:{}},
+  {id:'flushtide', name:'Flush Tide', rarity:'uncommon', cost:6, glyph:'bolt', desc:'x2 Mult if hand played is a Flush, Flush House, or Flush Five.',
+    hook:'hand', calc:(ctx)=>['flush','flush_house','flush_five'].includes(ctx.handType.id)?{xmult:2}:{}},
+  {id:'lonewolf', name:'Lone Wolf', rarity:'uncommon', cost:6, glyph:'ghost', desc:'+40 Mult if hand played is a High Card.',
+    hook:'hand', calc:(ctx)=>ctx.handType.id==='high_card'?{mult:40}:{}},
+  {id:'stingy', name:'Stingy Banker', rarity:'uncommon', cost:5, glyph:'coin', desc:'Earn +$1 for every $5 you hold at end of round (in addition to normal interest).',
+    hook:'round_end', calc:(ctx)=>({money:Math.floor(ctx.money/5)})},
+  {id:'clean_hand', name:'Clean Hand', rarity:'uncommon', cost:6, glyph:'coin', desc:'+$3 whenever you play a hand with no discards used yet this round.',
+    hook:'hand', calc:(ctx)=>ctx.discardsUsedThisRound===0?{money:3}:{}},
+  {id:'trimmer', name:'Trimmer', rarity:'uncommon', cost:6, glyph:'hglass', desc:'+2 Mult per remaining Discard, applied when hand is scored.',
+    hook:'hand', calc:(ctx)=>({mult:2*ctx.discardsLeft})},
+  {id:'closer', name:'Closer', rarity:'uncommon', cost:6, glyph:'hglass', desc:'+3 Mult per remaining Hand, applied when hand is scored.',
+    hook:'hand', calc:(ctx)=>({mult:3*ctx.handsLeft})},
+  {id:'discardimp', name:'Discard Imp', rarity:'common', cost:5, glyph:'coin', desc:'+$2 each time you discard.',
+    hook:'discard', calc:()=>({money:2})},
+  {id:'echo', name:'Echo Chamber', rarity:'rare', cost:8, glyph:'bolt', desc:'The leftmost scoring card is scored an extra time.',
+    hook:'retrigger_first'},
+  {id:'momentum', name:'Momentum', rarity:'rare', cost:8, glyph:'star', desc:'This Joker gains +1 Mult permanently each time you play a Three of a Kind or better.',
+    hook:'hand', stateful:true, calc:(ctx,state)=>{
+      if(['three_kind','straight','flush','full_house','four_kind','straight_flush','five_kind','flush_house','flush_five'].includes(ctx.handType.id)){
+        state.n=(state.n||0)+1;
+      }
+      return {mult:state.n||0};
+    }},
+  {id:'compounder', name:'Compounder', rarity:'rare', cost:8, glyph:'gem', desc:'This Joker gains x0.1 Mult permanently every time you discard.',
+    hook:'discard_stateful', calc:(ctx,state)=>{state.n=(state.n||0)+0.1;}, passiveXmult:(state)=>1+(state.n||0)},
+  {id:'jackpot', name:'Jackpot', rarity:'rare', cost:9, glyph:'coin', desc:'1 in 4 chance to double your money at the end of the round (max +$25 gained this way).',
+    hook:'round_end', calc:(ctx)=>Math.random()<0.25?{money:Math.min(ctx.money,25)}:{}},
+  {id:'gilded', name:'Gilded Frame', rarity:'rare', cost:9, glyph:'crown', desc:'+2 Mult for every Joker you own (including this one).',
+    hook:'hand', calc:(ctx)=>({mult:2*ctx.jokerCount})},
+  {id:'obsidian', name:'Obsidian Core', rarity:'legendary', cost:12, glyph:'gem', desc:'x3 Mult if the played hand contains 4 or 5 scoring cards.',
+    hook:'hand', calc:(ctx)=>ctx.scoringCards.length>=4?{xmult:3}:{}},
+  {id:'phoenix', name:'Phoenix Chip', rarity:'legendary', cost:12, glyph:'ghost', desc:'If this is the last Hand of the round, x2 Mult.',
+    hook:'hand', calc:(ctx)=>ctx.handsLeft===0?{xmult:2}:{}},
+  {id:'luckystreak', name:'Lucky Streak', rarity:'rare', cost:8, glyph:'star', desc:'Each scoring card has a 1 in 6 chance to add +15 Mult.',
+    hook:'card', calc:(card)=>Math.random()<1/6?{mult:15}:{}},
+];
+const JOKER_BY_ID = {}; JOKER_DEFS.forEach(j=>JOKER_BY_ID[j.id]=j);
+
+/* ---------- tarot / planet / spectral definitions ---------- */
+const TAROT_DEFS = [
+  {id:'fool', name:'The Fool', type:'tarot', cost:3, desc:'Create a random Tarot or Planet card.',
+    needSelected:0, apply:(sel,g)=>{ addRandomConsumable(g); }},
+  {id:'magician', name:'The Magician', type:'tarot', cost:3, desc:'Enhance up to 2 selected cards into Lucky cards.',
+    needSelected:[1,2], apply:(sel)=>sel.forEach(c=>c.enhancement='lucky')},
+  {id:'priestess', name:'The High Priestess', type:'tarot', cost:3, desc:'Create 2 random Planet cards.',
+    needSelected:0, apply:(sel,g)=>{addRandomConsumable(g,'planet');addRandomConsumable(g,'planet');}},
+  {id:'empress', name:'The Empress', type:'tarot', cost:3, desc:'Enhance up to 2 selected cards into Mult cards.',
+    needSelected:[1,2], apply:(sel)=>sel.forEach(c=>c.enhancement='mult')},
+  {id:'emperor', name:'The Emperor', type:'tarot', cost:4, desc:'Create 2 random Tarot cards.',
+    needSelected:0, apply:(sel,g)=>{addRandomConsumable(g,'tarot');addRandomConsumable(g,'tarot');}},
+  {id:'hierophant', name:'The Hierophant', type:'tarot', cost:3, desc:'Enhance up to 2 selected cards into Bonus cards.',
+    needSelected:[1,2], apply:(sel)=>sel.forEach(c=>c.enhancement='bonus')},
+  {id:'lovers', name:'The Lovers', type:'tarot', cost:3, desc:'Enhance 1 selected card into a Wild card.',
+    needSelected:[1,1], apply:(sel)=>sel.forEach(c=>c.enhancement='wild')},
+  {id:'chariot', name:'The Chariot', type:'tarot', cost:3, desc:'Enhance 1 selected card into a Steel card.',
+    needSelected:[1,1], apply:(sel)=>sel.forEach(c=>c.enhancement='steel')},
+  {id:'justice', name:'Justice', type:'tarot', cost:3, desc:'Enhance 1 selected card into a Glass card.',
+    needSelected:[1,1], apply:(sel)=>sel.forEach(c=>c.enhancement='glass')},
+  {id:'hermit', name:'The Hermit', type:'tarot', cost:3, desc:'Double your money (max +$20).',
+    needSelected:0, apply:(sel,g)=>{ g.money += Math.min(g.money,20); }},
+  {id:'wheel', name:'Wheel of Fortune', type:'tarot', cost:4, desc:'1 in 4 chance to add a random Edition to a random owned Joker.',
+    needSelected:0, apply:(sel,g)=>{ if(g.jokers.length && Math.random()<0.25){ const j=g.jokers[Math.floor(Math.random()*g.jokers.length)]; j.edition=['foil','holo','poly'][Math.floor(Math.random()*3)]; } }},
+  {id:'strength', name:'Strength', type:'tarot', cost:3, desc:'Increase the rank of up to 2 selected cards by 1.',
+    needSelected:[1,2], apply:(sel)=>sel.forEach(c=>{ const i=RANKS.indexOf(c.rank); if(i<RANKS.length-1) c.rank=RANKS[i+1]; })},
+  {id:'star', name:'The Star', type:'tarot', cost:3, desc:'Convert up to 3 selected cards to Diamonds.',
+    needSelected:[1,3], apply:(sel)=>sel.forEach(c=>c.suit='Diamonds')},
+  {id:'moon', name:'The Moon', type:'tarot', cost:3, desc:'Convert up to 3 selected cards to Clubs.',
+    needSelected:[1,3], apply:(sel)=>sel.forEach(c=>c.suit='Clubs')},
+  {id:'sun', name:'The Sun', type:'tarot', cost:3, desc:'Convert up to 3 selected cards to Hearts.',
+    needSelected:[1,3], apply:(sel)=>sel.forEach(c=>c.suit='Hearts')},
+  {id:'world', name:'The World', type:'tarot', cost:3, desc:'Convert up to 3 selected cards to Spades.',
+    needSelected:[1,3], apply:(sel)=>sel.forEach(c=>c.suit='Spades')},
+  {id:'devil', name:'The Devil', type:'tarot', cost:4, desc:'Enhance 1 selected card into a Gold card.',
+    needSelected:[1,1], apply:(sel)=>sel.forEach(c=>c.enhancement='gold')},
+  {id:'tower', name:'The Tower', type:'tarot', cost:3, desc:'Enhance 1 selected card into a Stone card.',
+    needSelected:[1,1], apply:(sel)=>sel.forEach(c=>c.enhancement='stone')},
+  {id:'hangedman', name:'The Hanged Man', type:'tarot', cost:3, desc:'Destroy up to 2 selected cards (removes them from your deck permanently).',
+    needSelected:[1,2], apply:(sel,g)=>sel.forEach(c=>{ g.deck=g.deck.filter(x=>x.id!==c.id); g.hand=g.hand.filter(x=>x.id!==c.id); })},
+];
+const TAROT_BY_ID = {}; TAROT_DEFS.forEach(t=>TAROT_BY_ID[t.id]=t);
+
+const PLANET_DEFS = [
+  {id:'pluto', name:'Pluto', type:'planet', cost:3, hand:'high_card', desc:'Level up High Card.'},
+  {id:'mercury', name:'Mercury', type:'planet', cost:3, hand:'pair', desc:'Level up Pair.'},
+  {id:'uranus', name:'Uranus', type:'planet', cost:3, hand:'two_pair', desc:'Level up Two Pair.'},
+  {id:'venus', name:'Venus', type:'planet', cost:3, hand:'three_kind', desc:'Level up Three of a Kind.'},
+  {id:'saturn', name:'Saturn', type:'planet', cost:3, hand:'straight', desc:'Level up Straight.'},
+  {id:'jupiter', name:'Jupiter', type:'planet', cost:3, hand:'flush', desc:'Level up Flush.'},
+  {id:'earth', name:'Earth', type:'planet', cost:3, hand:'full_house', desc:'Level up Full House.'},
+  {id:'mars', name:'Mars', type:'planet', cost:3, hand:'four_kind', desc:'Level up Four of a Kind.'},
+  {id:'neptune', name:'Neptune', type:'planet', cost:5, hand:'straight_flush', desc:'Level up Straight Flush.'},
+  {id:'ceres', name:'Ceres', type:'planet', cost:5, hand:'flush_house', desc:'Level up Flush House.'},
+  {id:'planetx', name:'Planet X', type:'planet', cost:5, hand:'five_kind', desc:'Level up Five of a Kind.'},
+  {id:'eris', name:'Eris', type:'planet', cost:6, hand:'flush_five', desc:'Level up Flush Five.'},
+];
+const PLANET_BY_ID = {}; PLANET_DEFS.forEach(p=>PLANET_BY_ID[p.id]=p);
+
+const SPECTRAL_DEFS = [
+  {id:'wraith', name:'Wraith', type:'spectral', cost:5, desc:'Create a random Rare or Legendary Joker for free, but set your money to $0.',
+    apply:(sel,g)=>{ if(g.jokers.length<g.jokerSlots){ const pool=JOKER_DEFS.filter(j=>j.rarity==='rare'||j.rarity==='legendary'); const d=pool[Math.floor(Math.random()*pool.length)]; g.jokers.push({defId:d.id,state:{}}); } g.money=0; }},
+  {id:'sigil', name:'Sigil', type:'spectral', cost:4, desc:'Convert all selected cards to a single random suit.',
+    needSelected:[1,5], apply:(sel)=>{ const s=SUITS[Math.floor(Math.random()*4)]; sel.forEach(c=>c.suit=s); }},
+  {id:'ankh', name:'Ankh', type:'spectral', cost:6, desc:'Create a copy of a random owned Joker, then destroy a different random Joker.',
+    apply:(sel,g)=>{ if(g.jokers.length>0){ const src=g.jokers[Math.floor(Math.random()*g.jokers.length)]; if(g.jokers.length<g.jokerSlots) g.jokers.push({defId:src.defId,state:{}}); if(g.jokers.length>1){ let idx; do{idx=Math.floor(Math.random()*g.jokers.length);}while(g.jokers[idx]===src); g.jokers.splice(idx,1);} } }},
+  {id:'hex', name:'Hex', type:'spectral', cost:5, desc:'Add Polychrome to a random Joker; all other Jokers lose their Edition.',
+    apply:(sel,g)=>{ if(g.jokers.length){ const pick=Math.floor(Math.random()*g.jokers.length); g.jokers.forEach((j,i)=>{ j.edition = i===pick? 'poly': null; }); } }},
+  {id:'immolate', name:'Immolate', type:'spectral', cost:4, desc:'Destroy up to 5 selected cards, gain $20.',
+    needSelected:[1,5], apply:(sel,g)=>{ sel.forEach(c=>{ g.deck=g.deck.filter(x=>x.id!==c.id); g.hand=g.hand.filter(x=>x.id!==c.id); }); g.money+=20; }},
+];
+const SPECTRAL_BY_ID = {}; SPECTRAL_DEFS.forEach(s=>SPECTRAL_BY_ID[s.id]=s);
+
+const VOUCHER_DEFS = [
+  {id:'overstock', name:'Overstock', cost:10, desc:'+1 Shop item slot.', apply:g=>g.shopSlots+=1},
+  {id:'clearance', name:'Clearance Sale', cost:10, desc:'Shop items cost 20% less.', apply:g=>g.shopDiscount=Math.min(0.4,g.shopDiscount+0.2)},
+  {id:'rerollsurplus', name:'Reroll Surplus', cost:8, desc:'Reroll cost is $2 cheaper.', apply:g=>g.rerollDiscount+=2},
+  {id:'crystalball', name:'Crystal Ball', cost:10, desc:'+1 Consumable slot.', apply:g=>g.consumableSlots+=1},
+  {id:'grabber', name:'Grabber', cost:12, desc:'+1 Hand per round.', apply:g=>g.baseHands+=1},
+  {id:'wasteful', name:'Wasteful', cost:10, desc:'+1 Discard per round.', apply:g=>g.baseDiscards+=1},
+  {id:'seedmoney', name:'Seed Money', cost:10, desc:'Interest cap raised by $5.', apply:g=>g.interestCap+=5},
+  {id:'handsize', name:'Broad Hands', cost:10, desc:'+1 Hand size (cards drawn).', apply:g=>g.handSize+=1},
+];
+const VOUCHER_BY_ID = {}; VOUCHER_DEFS.forEach(v=>VOUCHER_BY_ID[v.id]=v);
+
+const BOSS_DEFS = [
+  {id:'vault', name:'The Vault', desc:'The first hand you play each round scores half Mult.'},
+  {id:'needle', name:'The Needle', desc:'You only get 1 Hand this round.'},
+  {id:'mark', name:'The Mark', desc:'All face cards (J, Q, K) are debuffed this round.'},
+  {id:'tide', name:'The Tide', desc:'You get 0 Discards this round.'},
+  {id:'wall', name:'The Wall', desc:'Score requirement is doubled this round.'},
+  {id:'ember', name:'The Ember', desc:'Hand size is reduced by 1 this round.'},
+];
+
+/* ---------- booster pack definitions ---------- */
+const PACK_DEFS = [
+  {id:'buffoon_norm',    kind:'joker',    label:'Buffoon Pack',        size:2, pick:1, cost:5},
+  {id:'buffoon_jumbo',   kind:'joker',    label:'Buffoon Pack Jumbo',  size:4, pick:1, cost:7},
+  {id:'buffoon_mega',    kind:'joker',    label:'Buffoon Pack Mega',   size:4, pick:2, cost:9},
+  {id:'arcana_norm',     kind:'tarot',    label:'Arcana Pack',         size:3, pick:1, cost:4},
+  {id:'arcana_jumbo',    kind:'tarot',    label:'Arcana Pack Jumbo',   size:5, pick:1, cost:6},
+  {id:'arcana_mega',     kind:'tarot',    label:'Arcana Pack Mega',    size:5, pick:2, cost:8},
+  {id:'celestial_norm',  kind:'planet',   label:'Celestial Pack',      size:3, pick:1, cost:4},
+  {id:'celestial_jumbo', kind:'planet',   label:'Celestial Pack Jumbo',size:5, pick:1, cost:6},
+  {id:'celestial_mega',  kind:'planet',   label:'Celestial Pack Mega', size:5, pick:2, cost:8},
+  {id:'spectral_norm',   kind:'spectral', label:'Spectral Pack',       size:2, pick:1, cost:5},
+  {id:'spectral_jumbo',  kind:'spectral', label:'Spectral Pack Jumbo', size:4, pick:1, cost:7},
+  {id:'standard_norm',   kind:'standard', label:'Standard Pack',       size:3, pick:1, cost:4},
+  {id:'standard_jumbo',  kind:'standard', label:'Standard Pack Jumbo', size:5, pick:1, cost:6},
+  {id:'standard_mega',   kind:'standard', label:'Standard Pack Mega',  size:5, pick:2, cost:8},
+];
+const PACK_BY_ID = {}; PACK_DEFS.forEach(p=>PACK_BY_ID[p.id]=p);
+
+/* ---------- game state ---------- */
+let G = null;
+function freshGame(){
+  return {
+    money:4, ante:1, blindIndex:0,
+    handSize:8, baseHands:4, baseDiscards:3,
+    handsLeft:4, discardsLeft:3, discardsUsedThisRound:0,
+    jokerSlots:5, consumableSlots:2,
+    shopSlots:2, shopDiscount:0, rerollDiscount:0, interestCap:25,
+    rerollCost:5,
+    handLevels: Object.fromEntries(HAND_TYPES.map(h=>[h.id,{level:1}])),
+    jokers: [], consumables: [],
+    deck: [], hand: [], playedThisRound:false,
+    currentScore:0, blindTarget:0, bossEffect:null,
+    vouchersOwned: [],
+    gameOver:false, won:false,
+    selected: [], sortMode:'rank',
+    shopStock: null,
+    _justDrawn: [], _bossSchedule: {},
+  };
+}
+
+function makeStandardDeck(){
+  const d=[]; let id=0;
+  for(const s of SUITS) for(const r of RANKS){
+    d.push({id:'c'+(id++), rank:r, suit:s, enhancement:null, edition:null, seal:null});
+  }
+  return d;
+}
+function shuffle(arr){
+  for(let i=arr.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [arr[i],arr[j]]=[arr[j],arr[i]]; }
+  return arr;
+}
+function randomEnhancedCard(){
+  const rank = RANKS[Math.floor(Math.random()*RANKS.length)];
+  const suit = SUITS[Math.floor(Math.random()*SUITS.length)];
+  const card = {id:'x'+Math.random().toString(36).slice(2), rank, suit, enhancement:null, edition:null, seal:null};
+  if(Math.random()<0.35) card.enhancement = ['bonus','mult','wild','glass','steel','stone','lucky','gold'][Math.floor(Math.random()*8)];
+  if(Math.random()<0.15) card.edition = ['foil','holo','poly'][Math.floor(Math.random()*3)];
+  if(Math.random()<0.12) card.seal = ['gold','red','blue','purple'][Math.floor(Math.random()*4)];
+  return card;
+}
+
+function newRun(){
+  G = freshGame();
+  G.deck = makeStandardDeck();
+  startBlindSelect();
+}
+
+/* ---------- blind / round setup ---------- */
+function blindBaseScore(ante){
+  return Math.round(300*Math.pow(1.6,ante-1));
+}
+function currentBlindInfo(){
+  return BLIND_KINDS[G.blindIndex];
+}
+
+const BLIND_KINDS = [
+  {name:'Small Blind', mult:1, reward:3, boss:false},
+  {name:'Big Blind', mult:1.5, reward:4, boss:false},
+  {name:'Boss Blind', mult:2, reward:5, boss:true},
+];
+function getBossForAnte(ante){
+  if(!G._bossSchedule) G._bossSchedule={};
+  if(!G._bossSchedule[ante]) G._bossSchedule[ante] = BOSS_DEFS[Math.floor(Math.random()*BOSS_DEFS.length)];
+  return G._bossSchedule[ante];
+}
+function advancePos(ante, idx, steps){
+  for(let i=0;i<steps;i++){ idx++; if(idx>2){ idx=0; ante++; } }
+  return {ante, idx};
+}
+function startBlindSelect(){
+  document.getElementById('blindOverlay').style.display='flex';
+  document.getElementById('shopOverlay').style.display='none';
+  document.getElementById('blindSub').textContent = 'ANTE '+G.ante+' OF 8';
+  const wrap=document.getElementById('blindPick'); wrap.innerHTML='';
+
+  const positions = [{ante:G.ante, idx:G.blindIndex}, advancePos(G.ante,G.blindIndex,1), advancePos(G.ante,G.blindIndex,2)];
+  positions.forEach((pos,i)=>{
+    if(pos.ante>8) return;
+    const kind = BLIND_KINDS[pos.idx];
+    const target = Math.round(blindBaseScore(pos.ante)*kind.mult);
+    const isCurrent = i===0;
+    const div=document.createElement('div');
+    div.className='blindcard'+(kind.boss?' boss':'')+(isCurrent?'':' upcoming');
+    let desc;
+    if(kind.boss){
+      const boss = getBossForAnte(pos.ante);
+      desc = '<b>'+boss.name+'</b><br>'+boss.desc;
+    } else {
+      desc = 'Reward: $'+kind.reward;
+    }
+    div.innerHTML = (isCurrent?'':'<div class="upcomingTag">UPCOMING — ANTE '+pos.ante+'</div>')+
+      '<h3>'+kind.name.toUpperCase()+'</h3><div class="breq">'+target+' pts</div>'+
+      '<div class="bdesc">'+desc+'</div>';
+    if(isCurrent){
+      const btnRow=document.createElement('div'); btnRow.style.cssText='display:flex;gap:8px;margin-top:10px;justify-content:center;';
+      const selBtn=document.createElement('button'); selBtn.className='btn-gold'; selBtn.textContent='SELECT';
+      selBtn.onclick=()=>{ beginRound(kind,target,pos.ante); };
+      btnRow.appendChild(selBtn);
+      if(!kind.boss){
+        const skipBtn=document.createElement('button'); skipBtn.className='btn-red'; skipBtn.textContent='SKIP (+$'+(3+G.ante)+')';
+        skipBtn.onclick=()=>skipBlind();
+        btnRow.appendChild(skipBtn);
+      }
+      div.appendChild(btnRow);
+    }
+    wrap.appendChild(div);
+  });
+}
+function skipBlind(){
+  const reward = 3+G.ante;
+  G.money += reward;
+  sfx.buy();
+  flash('BLIND SKIPPED — +$'+reward);
+  G.blindIndex += 1;
+  startBlindSelect();
+}
+
+function beginRound(info,target){
+  document.getElementById('blindOverlay').style.display='none';
+  G.blindTarget = target;
+  G.bossEffect = info.boss ? getBossForAnte(G.ante) : null;
+  G.handsLeft = G.baseHands;
+  G.discardsLeft = G.baseDiscards;
+  if(G.bossEffect){
+    if(G.bossEffect.id==='needle') G.handsLeft = 1;
+    if(G.bossEffect.id==='tide') G.discardsLeft = 0;
+    if(G.bossEffect.id==='wall') G.blindTarget = Math.round(target*2);
+  }
+  G.discardsUsedThisRound = 0;
+  G.currentScore = 0;
+  G.playedThisRound = false;
+  G.selected = [];
+  G.hand = [];
+  G._drawPile = shuffle(G.deck.slice());
+  drawToHandSize();
+  render();
+}
+
+function drawToHandSize(){
+  let size = G.handSize;
+  if(G.bossEffect && G.bossEffect.id==='ember') size -= 1;
+  const drawnIds=[];
+  while(G.hand.length < size && G._drawPile.length>0){
+    const c = G._drawPile.pop();
+    G.hand.push(c);
+    drawnIds.push(c.id);
+  }
+  if(G._drawPile.length===0 && G.hand.length < size){
+    G._drawPile = shuffle(G.deck.filter(c=>!G.hand.some(h=>h.id===c.id)));
+  }
+  G._justDrawn = (G._justDrawn||[]).concat(drawnIds);
+}
+
+/* ---------- hand evaluation ---------- */
+function evaluateSelected(cards){
+  const n = cards.length;
+  const isWild = c=>c.enhancement==='wild';
+  const isStone = c=>c.enhancement==='stone';
+  const rankCounts = {}; const suitCounts = {};
+  const nonStone = cards.filter(c=>!isStone(c));
+  nonStone.forEach(c=>{ rankCounts[c.rank]=(rankCounts[c.rank]||0)+1; });
+  nonStone.forEach(c=>{
+    if(isWild(c)){ SUITS.forEach(s=>{ suitCounts[s]=(suitCounts[s]||0)+1; }); }
+    else suitCounts[c.suit]=(suitCounts[c.suit]||0)+1;
+  });
+  const isFlush = n===5 && SUITS.some(s=>{
+    const cnt = cards.filter(c=>!isStone(c) && (isWild(c)||c.suit===s)).length + cards.filter(isStone).length;
+    return cnt>=5;
+  });
+  const counts = Object.entries(rankCounts).map(([r,c])=>({rank:r,count:c})).sort((a,b)=>b.count-a.count);
+  const distinctRanks = Object.keys(rankCounts).length;
+  let isStraight=false;
+  if(n===5){
+    const vals = Array.from(new Set(nonStone.map(c=>RANK_ORDER[c.rank]))).sort((a,b)=>a-b);
+    const stoneCount = cards.length-nonStone.length;
+    function consecutiveOK(valsArr){
+      if(valsArr.length + stoneCount < 5) return false;
+      if(valsArr.length===0) return true;
+      let gaps=0;
+      for(let i=1;i<valsArr.length;i++){
+        const d = valsArr[i]-valsArr[i-1];
+        if(d===0) return false;
+        gaps += d-1;
+      }
+      return gaps<=stoneCount && (valsArr[valsArr.length-1]-valsArr[0])<=4+stoneCount;
+    }
+    isStraight = distinctRanks===nonStone.length && consecutiveOK(vals);
+    if(!isStraight && vals.includes(14)){
+      const low = vals.map(v=>v===14?1:v).sort((a,b)=>a-b);
+      isStraight = consecutiveOK(low);
+    }
+  }
+
+  let handType=null, scoringCards=cards.slice();
+  const top = counts[0]||{count:0}; const second=counts[1]||{count:0};
+
+  if(n===5 && top.count===5) handType = isFlush? HAND_BY_ID.flush_five : HAND_BY_ID.five_kind;
+  else if(n===5 && top.count===3 && second.count===2) handType = isFlush? HAND_BY_ID.flush_house : HAND_BY_ID.full_house;
+  else if(n===5 && isStraight && isFlush) handType = HAND_BY_ID.straight_flush;
+  else if(top.count===4){ handType = HAND_BY_ID.four_kind; scoringCards = cards.filter(c=>isStone(c)||isWild(c)||c.rank===top.rank); }
+  else if(n===5 && isFlush) handType = HAND_BY_ID.flush;
+  else if(n===5 && isStraight) handType = HAND_BY_ID.straight;
+  else if(top.count===3){ handType = HAND_BY_ID.three_kind; scoringCards = cards.filter(c=>isStone(c)||isWild(c)||c.rank===top.rank); }
+  else if(top.count===2 && second.count===2){ handType = HAND_BY_ID.two_pair; const rs=[counts[0].rank,counts[1].rank]; scoringCards = cards.filter(c=>isStone(c)||isWild(c)||rs.includes(c.rank)); }
+  else if(top.count===2){ handType = HAND_BY_ID.pair; scoringCards = cards.filter(c=>isStone(c)||isWild(c)||c.rank===top.rank); }
+  else { handType = HAND_BY_ID.high_card;
+    let best=cards[0];
+    cards.forEach(c=>{ if(!isStone(c) && (isStone(best)|| RANK_ORDER[c.rank]>RANK_ORDER[best.rank])) best=c; });
+    scoringCards=[best];
+  }
+  return {handType, scoringCards};
+}
+
+/* ---------- scoring (with animation timeline) ---------- */
+function jokerInstances(){ return G.jokers.map(j=>({inst:j, def:JOKER_BY_ID[j.defId]})); }
+
+function scoreHand(cards){
+  const {handType, scoringCards} = evaluateSelected(cards);
+  const lvl = G.handLevels[handType.id].level;
+  let chips = handType.baseChips + handType.chipInc*(lvl-1);
+  let mult = handType.baseMult + handType.multInc*(lvl-1);
+  let xmultTotal = 1;
+  const halfMultBoss = (G.bossEffect && G.bossEffect.id==='vault' && !G._vaultUsed);
+
+  const timeline = [{t:'start', chips, mult}];
+
+  const ctxBase = {
+    handType, scoringCards,
+    handsLeft:G.handsLeft-1, discardsLeft:G.discardsLeft,
+    discardsUsedThisRound:G.discardsUsedThisRound,
+    jokerCount:G.jokers.length, money:G.money,
+  };
+
+  scoringCards.forEach(card=>{
+    if(card.debuffed) return;
+    let cChips=0,cMult=0;
+    if(card.enhancement==='bonus') cChips+=30;
+    if(card.enhancement==='mult') cMult+=4;
+    if(card.enhancement==='glass') xmultTotal*=2;
+    if(card.enhancement==='steel') xmultTotal*=1.5;
+    if(card.enhancement==='stone') cChips+=50;
+    if(card.enhancement==='gold') G.money+=3;
+    if(card.enhancement==='lucky'){ if(Math.random()<1/5) cMult+=20; if(Math.random()<1/15) G.money+=20; }
+    if(card.enhancement!=='stone') cChips += RANK_CHIPS[card.rank];
+    if(card.edition==='foil') cChips+=50;
+    if(card.edition==='holo') cMult+=10;
+    if(card.edition==='poly') xmultTotal*=1.5;
+    if(card.seal==='gold') G.money+=3;
+    let retrig = card.seal==='red' ? 2 : 1;
+    for(let t=0;t<retrig;t++){ chips+=cChips; mult+=cMult; }
+    jokerInstances().forEach(({inst,def})=>{
+      if(def.hook==='card'){
+        for(let t=0;t<retrig;t++){
+          const r = def.calc(card)||{};
+          if(r.chips) chips+=r.chips;
+          if(r.mult) mult+=r.mult;
+          if(r.money) G.money+=r.money;
+        }
+      }
+    });
+    timeline.push({t:'card', card, chips, mult});
+  });
+
+  jokerInstances().forEach(({inst,def})=>{
+    if(def.hook==='retrigger_first' && scoringCards.length){
+      const c = scoringCards[0];
+      let cChips=0,cMult=0;
+      if(c.enhancement==='bonus') cChips+=30;
+      if(c.enhancement==='mult') cMult+=4;
+      if(c.enhancement!=='stone') cChips+=RANK_CHIPS[c.rank]; else cChips+=50;
+      if(c.edition==='foil') cChips+=50;
+      if(c.edition==='holo') cMult+=10;
+      chips+=cChips; mult+=cMult;
+      timeline.push({t:'card', card:c, chips, mult});
+    }
+  });
+
+  jokerInstances().forEach(({inst,def})=>{
+    if(def.hook==='passive'){
+      const r=def.calc();
+      if(r.chips) chips+=r.chips;
+      if(r.mult) mult+=r.mult;
+      timeline.push({t:'joker', label:def.name, chips, mult});
+    }
+    if(def.hook==='hand'){
+      const r = def.stateful ? def.calc(ctxBase, inst.state) : def.calc(ctxBase);
+      if(r){
+        if(r.chips) chips+=r.chips;
+        if(r.mult) mult+=r.mult;
+        if(r.xmult) xmultTotal*=r.xmult;
+        if(r.money) G.money+=r.money;
+        if(r.chips||r.mult||r.xmult) timeline.push({t:'joker', label:def.name, chips, mult, xmult:r.xmult});
+      }
+    }
+    if(def.hook==='discard_stateful' && def.passiveXmult){
+      xmultTotal*= def.passiveXmult(inst.state);
+    }
+  });
+
+  if(halfMultBoss){ mult = mult*0.5; G._vaultUsed=true; timeline.push({t:'boss', label:'The Vault halves Mult!', chips, mult}); }
+  const preXmultMult = mult;
+  mult *= xmultTotal;
+  if(xmultTotal!==1) timeline.push({t:'xmult', factor:xmultTotal, chips, mult});
+  const total = Math.round(chips*mult);
+  timeline.push({t:'total', chips, mult, total});
+  return {handType, chips, mult, total, timeline};
+}
+
+/* ---------- actions ---------- */
+function toggleSelect(card){
+  const idx=G.selected.findIndex(c=>c.id===card.id);
+  if(idx>=0){ G.selected.splice(idx,1); sfx.deselect(); }
+  else if(G.selected.length<5){ G.selected.push(card); sfx.select(); }
+  render();
+}
+
+let animating=false;
+async function playHand(){
+  if(animating || G.selected.length===0 || G.handsLeft<=0) return;
+  animating=true;
+  document.getElementById('btnPlay').disabled=true;
+  document.getElementById('btnDiscard').disabled=true;
+  const cards = G.selected.slice();
+  const result = scoreHand(cards);
+  sfx.play();
+  G.handsLeft -= 1;
+  G.hand = G.hand.filter(c=>!cards.some(x=>x.id===c.id));
+  G.selected = [];
+  renderHand(); renderJokerRow(); renderConsRow();
+  await animateScoring(cards, result);
+  G.currentScore += result.total;
+  drawToHandSize();
+  render();
+  animating=false;
+  if(G.currentScore >= G.blindTarget){ roundWon(); }
+  else if(G.handsLeft<=0){ roundLost(); }
+}
+
+async function animateScoring(cards, result){
+  if(!SETTINGS.animations){
+    const fx = document.getElementById('scorefx');
+    fx.classList.add('on','totalmoment');
+    fx.innerHTML = '<div style="font-size:.45em;color:var(--dim);margin-bottom:6px;">'+result.handType.name.toUpperCase()+'</div>'+
+      '<div><span style="color:var(--chips)">'+Math.round(result.chips)+'</span> <span style="color:#fff">×</span> <span style="color:var(--mult)">'+round1(result.mult)+'</span></div>'+
+      '<div style="margin-top:6px;color:var(--gold);">= '+result.total+'</div>';
+    sfx.total();
+    await sleep(500);
+    fx.classList.remove('on','totalmoment');
+    return;
+  }
+  const row = document.getElementById('playedRow'); row.innerHTML='';
+  const cardEls = {};
+  cards.forEach(c=>{ const el=renderCardEl(c,false); el.style.position='relative'; row.appendChild(el); cardEls[c.id]=el; });
+  const info = document.getElementById('handinfo');
+  info.textContent = result.handType.name.toUpperCase()+'  LV.'+G.handLevels[result.handType.id].level;
+  info.classList.add('show');
+  const fx = document.getElementById('scorefx');
+  fx.classList.remove('totalmoment');
+  fx.classList.add('on');
+  setFX(result.timeline[0].chips, result.timeline[0].mult);
+  await sleep(450);
+  let cardIdx=0;
+  for(const step of result.timeline){
+    if(step.t==='card'){
+      const el = cardEls[step.card.id];
+      if(el){
+        el.classList.remove('cardpop'); void el.offsetWidth; el.classList.add('cardpop');
+        spawnFloat(el, '+'+(Math.round(step.chips)), 'floatchip');
+      }
+      setFX(step.chips, step.mult, true);
+      sfx.cardTick(cardIdx++);
+      await sleep(520);
+    } else if(step.t==='joker'){
+      setFX(step.chips, step.mult, true, step.label);
+      sfx.jokerChime();
+      await sleep(650);
+    } else if(step.t==='boss'){
+      setFX(step.chips, step.mult, true, step.label);
+      sfx.error();
+      await sleep(650);
+    } else if(step.t==='xmult'){
+      setFX(step.chips, step.mult, true, '×'+round1(step.factor)+' MULT!');
+      sfx.xmult();
+      await sleep(750);
+    } else if(step.t==='total'){
+      info.classList.remove('show');
+      fx.classList.add('totalmoment');
+      fx.innerHTML = '<div style="font-size:.45em;color:var(--dim);margin-bottom:8px;">TOTAL</div><div><span style="color:var(--chips)">'+Math.round(step.chips)+'</span> <span style="color:#fff">×</span> <span style="color:var(--mult)">'+round1(step.mult)+'</span></div><div style="margin-top:8px;color:var(--gold);">= '+step.total+'</div>';
+      fx.classList.remove('bump'); void fx.offsetWidth; fx.classList.add('bump');
+      sfx.total();
+      await sleep(2300);
+    }
+  }
+  await sleep(250);
+  row.innerHTML=''; info.classList.remove('show'); fx.classList.remove('on'); fx.classList.remove('totalmoment');
+}
+function round1(n){ return Math.round(n*10)/10; }
+function setFX(chipsVal, multVal, bump, extra){
+  const fx=document.getElementById('scorefx');
+  fx.innerHTML = '<span style="color:var(--chips)">'+Math.round(chipsVal)+'</span> <span style="color:#fff">×</span> <span style="color:var(--mult)">'+round1(multVal)+'</span>'+(extra?' <span style="color:var(--gold);font-size:.7em;">'+extra+'</span>':'');
+  if(bump){ fx.classList.remove('bump'); void fx.offsetWidth; fx.classList.add('bump'); }
+}
+function spawnFloat(anchorEl, text, cls){
+  const f=document.createElement('div'); f.className='floatchip '+(cls==='floatmult'?'floatmult':'');
+  f.textContent=text; anchorEl.appendChild(f);
+  setTimeout(()=>f.remove(),720);
+}
+
+/* flies a little card-shaped ghost from one screen position to a target element, so purchases
+   feel like they travel to your rail/deck instead of just vanishing */
+function flyGhost(fromRect, targetSelector, colorVar){
+  if(!SETTINGS.animations) return;
+  const target = document.querySelector(targetSelector);
+  const tRect = target ? target.getBoundingClientRect() : fromRect;
+  const g = document.createElement('div');
+  g.style.position='fixed';
+  g.style.left=fromRect.left+'px'; g.style.top=fromRect.top+'px';
+  g.style.width=fromRect.width+'px'; g.style.height=fromRect.height+'px';
+  g.style.background=colorVar||'var(--gold)'; g.style.border='3px solid #000'; g.style.borderRadius='8px';
+  g.style.zIndex='450'; g.style.pointerEvents='none';
+  g.style.transition='transform .5s cubic-bezier(.25,.75,.3,1), opacity .5s ease .1s';
+  g.style.boxShadow='4px 4px 0 rgba(0,0,0,.4)';
+  document.body.appendChild(g);
+  const dx = (tRect.left+tRect.width/2) - (fromRect.left+fromRect.width/2);
+  const dy = (tRect.top+tRect.height/2) - (fromRect.top+fromRect.height/2);
+  requestAnimationFrame(()=>{
+    g.style.transform = 'translate('+dx+'px,'+dy+'px) scale(.3) rotate(20deg)';
+    g.style.opacity='0.1';
+  });
+  setTimeout(()=>g.remove(), 540);
+  if(target){ target.classList.remove('railpulse'); void target.offsetWidth; target.classList.add('railpulse'); setTimeout(()=>target.classList.remove('railpulse'),560); }
+}
+
+function discardSelected(){
+  if(animating || G.selected.length===0 || G.discardsLeft<=0) return;
+  const cards = G.selected.slice();
+  sfx.discard();
+  G.hand = G.hand.filter(c=>!cards.some(x=>x.id===c.id));
+  G.discardsLeft -= 1;
+  G.discardsUsedThisRound += 1;
+  G.selected = [];
+  jokerInstances().forEach(({inst,def})=>{
+    if(def.hook==='discard'){ const r=def.calc(); if(r.money) G.money+=r.money; }
+    if(def.hook==='discard_stateful'){ def.calc(null, inst.state); }
+  });
+  drawToHandSize();
+  render();
+}
+
+function roundWon(){
+  sfx.win();
+  const info = currentBlindInfo();
+  G.money += info.reward;
+  const interest = Math.min(Math.floor(G.money/5), Math.floor(G.interestCap/5));
+  G.money += interest;
+  G.money += G.handsLeft*1;
+  jokerInstances().forEach(({inst,def})=>{
+    if(def.hook==='round_end'){ const r=def.calc({money:G.money}); if(r&&r.money) G.money+=r.money; }
+  });
+  G._vaultUsed=false;
+  if(G.blindIndex===2){
+    if(G.ante>=8){ endGame(true); return; }
+    G.ante+=1; G.blindIndex=0;
+  } else {
+    G.blindIndex+=1;
+  }
+  openShop();
+}
+function roundLost(){ sfx.lose(); endGame(false); }
+function endGame(won){
+  G.gameOver=true; G.won=won;
+  document.getElementById('endOverlay').style.display='flex';
+  document.getElementById('endTitle').textContent = won? 'RUN COMPLETE!' : 'BLIND NOT BEATEN';
+  document.getElementById('endText').textContent = won?
+    'You cleared all 8 antes. Export your save any time to keep practicing new builds.' :
+    'You fell short of the blind requirement. Export before restarting if you want to study this run later.';
+}
+
+/* ---------- shop ---------- */
+function rollShopStock(){
+  const stock=[];
+  for(let i=0;i<G.shopSlots;i++){
+    const roll = Math.random();
+    if(roll<0.5){
+      const r = Math.random();
+      let pool;
+      if(r<0.55) pool = JOKER_DEFS.filter(j=>j.rarity==='common');
+      else if(r<0.83) pool = JOKER_DEFS.filter(j=>j.rarity==='uncommon');
+      else if(r<0.97) pool = JOKER_DEFS.filter(j=>j.rarity==='rare');
+      else pool = JOKER_DEFS.filter(j=>j.rarity==='legendary');
+      const d = pool[Math.floor(Math.random()*pool.length)];
+      stock.push({kind:'joker', defId:d.id});
+    } else if(roll<0.75){
+      const d = TAROT_DEFS[Math.floor(Math.random()*TAROT_DEFS.length)];
+      stock.push({kind:'tarot', defId:d.id});
+    } else if(roll<0.92){
+      const d = PLANET_DEFS[Math.floor(Math.random()*PLANET_DEFS.length)];
+      stock.push({kind:'planet', defId:d.id});
+    } else {
+      const d = SPECTRAL_DEFS[Math.floor(Math.random()*SPECTRAL_DEFS.length)];
+      stock.push({kind:'spectral', defId:d.id});
+    }
+  }
+  const vouchers=[];
+  const avail = VOUCHER_DEFS.filter(v=>!G.vouchersOwned.includes(v.id));
+  if(avail.length){ vouchers.push(avail[Math.floor(Math.random()*avail.length)]); }
+  const packs=[];
+  const packCount = 2;
+  for(let i=0;i<packCount;i++){ packs.push(PACK_DEFS[Math.floor(Math.random()*PACK_DEFS.length)].id); }
+  G.shopStock = {items:stock, vouchers, packs};
+}
+
+function itemDef(kind,defId){
+  if(kind==='joker') return JOKER_BY_ID[defId];
+  if(kind==='tarot') return TAROT_BY_ID[defId];
+  if(kind==='planet') return PLANET_BY_ID[defId];
+  if(kind==='spectral') return SPECTRAL_BY_ID[defId];
+}
+function itemPrice(kind,defId){
+  const d=itemDef(kind,defId);
+  return Math.max(1, Math.round(d.cost*(1-G.shopDiscount)));
+}
+
+function openShop(){
+  document.getElementById('shopOverlay').style.display='flex';
+  if(!G.shopStock) rollShopStock();
+  renderShop();
+  render();
+}
+
+function buyItem(idx, sourceEl){
+  const it = G.shopStock.items[idx]; if(!it) return;
+  const price = itemPrice(it.kind, it.defId);
+  if(G.money<price){ sfx.error(); return flash("NOT ENOUGH MONEY"); }
+  if(it.kind==='joker'){
+    if(G.jokers.length>=G.jokerSlots){ sfx.error(); return flash("NO JOKER SLOTS FREE"); }
+  } else {
+    if(G.consumables.length>=G.consumableSlots){ sfx.error(); return flash("NO ITEM SLOTS FREE"); }
+  }
+  const rect = sourceEl ? sourceEl.getBoundingClientRect() : null;
+  const targetSel = it.kind==='joker' ? '#jokerRow' : '#consRow';
+  G.money-=price;
+  if(it.kind==='joker'){ G.jokers.push({defId:it.defId,state:{}}); }
+  else { G.consumables.push({kind:it.kind, defId:it.defId}); }
+  sfx.buy();
+  G.shopStock.items[idx]=null;
+  renderShop(); render();
+  if(rect) flyGhost(rect, targetSel);
+}
+function buyVoucher(id, sourceEl){
+  const v=VOUCHER_BY_ID[id];
+  if(G.money<v.cost){ sfx.error(); return flash("NOT ENOUGH MONEY"); }
+  const rect = sourceEl ? sourceEl.getBoundingClientRect() : null;
+  G.money-=v.cost; v.apply(G); G.vouchersOwned.push(id);
+  sfx.buy();
+  G.shopStock.vouchers=[];
+  renderShop(); render();
+  if(rect) flyGhost(rect, '.shop-balance', 'var(--uncommon)');
+}
+function rerollShop(){
+  const cost = Math.max(0, G.rerollCost-G.rerollDiscount);
+  if(G.money<cost){ sfx.error(); return flash("NOT ENOUGH MONEY TO REROLL"); }
+  G.money-=cost; rollShopStockKeepOthers();
+  sfx.buy();
+  renderShop(); render();
+}
+function rollShopStockKeepOthers(){
+  const v=G.shopStock.vouchers, p=G.shopStock.packs;
+  rollShopStock();
+  G.shopStock.vouchers=v; G.shopStock.packs=p;
+}
+
+function useConsumable(idx){
+  const c = G.consumables[idx]; if(!c) return;
+  if(c.kind==='planet'){
+    G.handLevels[PLANET_BY_ID[c.defId].hand].level+=1;
+    G.consumables.splice(idx,1); render(); sfx.jokerChime(); flash(PLANET_BY_ID[c.defId].name.toUpperCase()+' USED');
+    return;
+  }
+  const def = c.kind==='tarot'? TAROT_BY_ID[c.defId] : SPECTRAL_BY_ID[c.defId];
+  const need = def.needSelected;
+  if(need && need!==0){
+    const [lo,hi]=need;
+    if(G.selected.length<lo || G.selected.length>hi){ sfx.error(); return flash('SELECT '+(lo===hi?lo:lo+'-'+hi)+' CARD(S) FIRST'); }
+  }
+  def.apply(G.selected.slice(), G);
+  G.consumables.splice(idx,1);
+  G.selected=[];
+  render();
+  sfx.jokerChime();
+  flash(def.name.toUpperCase()+' USED');
+}
+function discardConsumable(idx){
+  const c = G.consumables[idx]; if(!c) return;
+  G.consumables.splice(idx,1);
+  sfx.discard();
+  render();
+  flash('DISCARDED');
+}
+function addRandomConsumable(g, forceType){
+  if(g.consumables.length>=g.consumableSlots) return;
+  const type = forceType || ['tarot','planet'][Math.floor(Math.random()*2)];
+  if(type==='tarot'){ const d=TAROT_DEFS[Math.floor(Math.random()*TAROT_DEFS.length)]; g.consumables.push({kind:'tarot',defId:d.id}); }
+  else { const d=PLANET_DEFS[Math.floor(Math.random()*PLANET_DEFS.length)]; g.consumables.push({kind:'planet',defId:d.id}); }
+}
+function sellJoker(idx){
+  const j=G.jokers[idx]; if(!j) return;
+  const def=JOKER_BY_ID[j.defId];
+  const value=Math.max(1,Math.floor(def.cost/2));
+  G.money+=value; G.jokers.splice(idx,1); sfx.sell(); render();
+}
+
+/* ---------- booster pack opening ---------- */
+let openPack = null; // {def, contents:[{kind,defId or card}], picked:Set, revealedCount}
+function buyPack(idx, sourceEl){
+  const packId = G.shopStock.packs[idx]; if(!packId) return;
+  const def = PACK_BY_ID[packId];
+  if(G.money<def.cost){ sfx.error(); return flash("NOT ENOUGH MONEY"); }
+  const rect = sourceEl ? sourceEl.getBoundingClientRect() : null;
+  G.money -= def.cost;
+  sfx.buy();
+  G.shopStock.packs[idx]=null;
+  renderShop(); render();
+  launchPack(def);
+  if(rect) flyGhost(rect, '#packTitle', 'var(--legendary)');
+}
+function generatePackContents(def){
+  const out=[];
+  for(let i=0;i<def.size;i++){
+    if(def.kind==='joker'){ const d=JOKER_DEFS[Math.floor(Math.random()*JOKER_DEFS.length)]; out.push({kind:'joker', defId:d.id}); }
+    else if(def.kind==='tarot'){ const d=TAROT_DEFS[Math.floor(Math.random()*TAROT_DEFS.length)]; out.push({kind:'tarot', defId:d.id}); }
+    else if(def.kind==='planet'){ const d=PLANET_DEFS[Math.floor(Math.random()*PLANET_DEFS.length)]; out.push({kind:'planet', defId:d.id}); }
+    else if(def.kind==='spectral'){ const d=SPECTRAL_DEFS[Math.floor(Math.random()*SPECTRAL_DEFS.length)]; out.push({kind:'spectral', defId:d.id}); }
+    else if(def.kind==='standard'){ out.push({kind:'standard', card:randomEnhancedCard()}); }
+  }
+  return out;
+}
+function launchPack(def){
+  openPack = {def, contents:generatePackContents(def), picked:[]};
+  document.getElementById('packOverlay').style.display='flex';
+  document.getElementById('packMoneyDisplay').textContent = G.money;
+  document.getElementById('packTitle').textContent = def.label.toUpperCase();
+  document.getElementById('packHint').textContent = 'PICK '+def.pick+' OF '+def.size;
+  renderPackRow();
+}
+function renderPackRow(){
+  const row=document.getElementById('packRow'); row.innerHTML='';
+  openPack.contents.forEach((item,idx)=>{
+    const wrap=document.createElement('div'); wrap.className='packcard'; wrap.dataset.idx=idx;
+    const inner=document.createElement('div'); inner.className='inner';
+    const front=document.createElement('div'); front.className='face front';
+    const back=document.createElement('div'); back.className='face back';
+    let name,desc,iconHtml;
+    if(item.kind==='standard'){
+      const c=item.card;
+      name = c.rank+' of '+c.suit + (c.enhancement?' ('+c.enhancement+')':'');
+      desc = (c.edition?c.edition+' edition. ':'')+(c.seal?c.seal+' seal.':'')||'Standard playing card.';
+      iconHtml = '<div style="font-size:26px;color:'+SUIT_HEX[c.suit]+';font-family:\'Press Start 2P\';">'+c.rank+SUIT_SYMS[c.suit]+'</div>';
+    } else {
+      const d = item.kind==='joker'?JOKER_BY_ID[item.defId]:item.kind==='tarot'?TAROT_BY_ID[item.defId]:item.kind==='planet'?PLANET_BY_ID[item.defId]:SPECTRAL_BY_ID[item.defId];
+      name = d.name;
+      desc = d.desc;
+      const glyph = item.kind==='joker'? (d.glyph||'star') : item.kind==='tarot'?'crystal':item.kind==='planet'?'orb':'ghost';
+      iconHtml = pixIconSVG(glyph,'#fff',36);
+    }
+    back.innerHTML = '<div class="icon">'+iconHtml+'</div><div class="pname">'+name+'</div><div class="pdesc">'+desc+'</div>';
+    inner.appendChild(front); inner.appendChild(back);
+    wrap.appendChild(inner);
+    wrap.onclick=()=>onPackCardClick(idx,wrap);
+    row.appendChild(wrap);
+    setTimeout(()=>{ wrap.classList.add('revealed'); sfx.packFlip(idx); }, SETTINGS.animations ? 150+idx*160 : 0);
+  });
+}
+function onPackCardClick(idx, el){
+  if(!el.classList.contains('revealed')) return;
+  const already = openPack.picked.includes(idx);
+  if(already){
+    openPack.picked = openPack.picked.filter(i=>i!==idx);
+    el.classList.remove('chosen');
+  } else {
+    if(openPack.picked.length>=openPack.def.pick) return flash('PICK LIMIT REACHED — CONFIRM OR DESELECT');
+    openPack.picked.push(idx);
+    el.classList.add('chosen');
+  }
+}
+function confirmPack(){
+  const def=openPack.def;
+  const flights=[];
+  openPack.picked.forEach(idx=>{
+    const item = openPack.contents[idx];
+    const cardEl = document.querySelector('#packRow .packcard[data-idx="'+idx+'"]');
+    const rect = cardEl ? cardEl.getBoundingClientRect() : null;
+    let targetSel = '#consRow';
+    if(item.kind==='joker'){
+      if(G.jokers.length<G.jokerSlots){ G.jokers.push({defId:item.defId,state:{}}); targetSel='#jokerRow'; }
+      else { flash('NO JOKER SLOT — SKIPPED ONE'); return; }
+    } else if(item.kind==='standard'){
+      G.deck.push(item.card); targetSel='#deckPile';
+    } else {
+      if(G.consumables.length<G.consumableSlots){ G.consumables.push({kind:item.kind, defId:item.defId}); }
+      else { flash('NO ITEM SLOT — SKIPPED ONE'); return; }
+    }
+    if(rect) flights.push({rect, targetSel});
+  });
+  closePack();
+  flights.forEach(f=>flyGhost(f.rect, f.targetSel));
+}
+function skipPack(){ closePack(); }
+function closePack(){
+  document.getElementById('packOverlay').style.display='none';
+  openPack=null;
+  renderShop(); render();
+}
+
+/* ---------- rendering ---------- */
+function rarityClass(r){ return 'rar-'+r; }
+
+function renderCardEl(card, selectable){
+  const el=document.createElement('div');
+  el.className='card suit-'+card.suit;
+  if(card.enhancement) el.classList.add('enh-'+card.enhancement);
+  if(card.edition==='foil') el.classList.add('edition-foil');
+  if(card.edition==='holo') el.classList.add('edition-holo');
+  if(card.edition==='poly') el.classList.add('edition-poly');
+  if(card.debuffed) el.classList.add('debuffed');
+  const isSel = G.selected.some(c=>c.id===card.id);
+  if(isSel) el.classList.add('selected');
+  el.innerHTML =
+    '<div class="rank">'+card.rank+'</div>'+
+    '<div class="mid">'+SUIT_SYMS[card.suit]+'</div>'+
+    (card.enhancement?'<div class="tag">'+card.enhancement.toUpperCase()+'</div>':'')+
+    '<div class="rank bot">'+card.rank+'</div>';
+  if(card.seal){
+    const dot=document.createElement('div'); dot.className='seal';
+    const colors={gold:'#ffd23f',red:'#ff3f6b',blue:'#3fd3ff',purple:'#b25fff'};
+    dot.style.background=colors[card.seal]; el.appendChild(dot);
+  }
+  if(selectable){ el.onclick=()=>toggleSelect(card); }
+  return el;
+}
+
+function renderHand(){
+  let cards = G.hand.slice();
+  if(G.sortMode==='rank') cards.sort((a,b)=>RANK_ORDER[b.rank]-RANK_ORDER[a.rank]);
+  else cards.sort((a,b)=> SUITS.indexOf(a.suit)-SUITS.indexOf(b.suit) || RANK_ORDER[b.rank]-RANK_ORDER[a.rank]);
+  const row=document.getElementById('handRow'); row.innerHTML='';
+  const newlyDrawn = G._justDrawn||[];
+  const deckEl = document.getElementById('deckPile');
+  const deckRect = deckEl ? deckEl.getBoundingClientRect() : null;
+  const toAnimate=[];
+  cards.forEach(c=>{
+    const el = renderCardEl(c,true);
+    row.appendChild(el);
+    if(deckRect && newlyDrawn.includes(c.id) && SETTINGS.animations) toAnimate.push(el);
+  });
+  if(toAnimate.length){
+    toAnimate.forEach((el,i)=>{
+      const r = el.getBoundingClientRect();
+      const dx = deckRect.left - r.left, dy = deckRect.top - r.top;
+      el.style.transition='none';
+      el.style.transform='translate('+dx+'px,'+dy+'px) scale(.4) rotate(-18deg)';
+      el.style.opacity='0';
+    });
+    requestAnimationFrame(()=>{
+      toAnimate.forEach((el,i)=>{
+        el.style.transition='transform .38s cubic-bezier(.2,.8,.3,1) '+(i*0.05)+'s, opacity .25s ease '+(i*0.05)+'s';
+        el.style.transform='';
+        el.style.opacity='1';
+        setTimeout(()=>{ el.style.transition=''; }, 500+i*50);
+      });
+    });
+  }
+  G._justDrawn = [];
+}
+
+function jokerTooltipHTML(def){
+  return '<b>'+def.name+'</b> <span style="color:var(--dim);text-transform:uppercase;font-size:10px;">'+def.rarity+'</span><br>'+def.desc;
+}
+function consTooltipHTML(def){
+  return '<b>'+def.name+'</b><br>'+def.desc;
+}
+
+function renderJokerRow(){
+  const row=document.getElementById('jokerRow'); row.innerHTML='';
+  G.jokers.forEach((j,idx)=>{
+    const def=JOKER_BY_ID[j.defId];
+    const el=document.createElement('div');
+    el.className='joker '+rarityClass(def.rarity)+(j.edition==='neg'?' neg-edition':'');
+    const glyphColor = ['tidesuit_h','tidesuit_d','tidesuit_c','tidesuit_s'].includes(def.id) ? SUIT_HEX[{tidesuit_h:'Hearts',tidesuit_d:'Diamonds',tidesuit_c:'Clubs',tidesuit_s:'Spades'}[def.id]] : '#fff';
+    el.innerHTML='<div class="icon">'+pixIconSVG(def.glyph||'star', glyphColor, 26)+'</div><div class="name">'+def.name+'</div>';
+    const sellVal = Math.max(1,Math.floor(def.cost/2));
+    const showInfo=()=>{
+      showTipPinned(el, jokerTooltipHTML(def)+
+        '<div class="tipbtns"><button class="btn-red" data-act="sell">SELL $'+sellVal+'</button></div>');
+      document.getElementById('tooltip').querySelector('[data-act="sell"]').onclick=(ev)=>{ ev.stopPropagation(); hideTipPinned(); sellJoker(idx); };
+    };
+    el.onmouseenter=(e)=>showTip(e, jokerTooltipHTML(def)+'<br><i style="color:var(--dim);">Drag down to sell for $'+sellVal+'</i>');
+    el.onmousemove=moveTip; el.onmouseleave=hideTip;
+    enableDrag(el, {
+      getZones:()=>[{key:'sell', label:'DROP TO SELL<br>$'+sellVal, danger:true}],
+      onDrop:(zone)=>{ if(zone==='sell') sellJoker(idx); },
+      onTap:()=>showInfo(),
+    });
+    row.appendChild(el);
+  });
+  for(let i=G.jokers.length;i<G.jokerSlots;i++){
+    const e=document.createElement('div'); e.className='empty-slot'; row.appendChild(e);
+  }
+}
+function renderConsRow(){
+  const row=document.getElementById('consRow'); row.innerHTML='';
+  G.consumables.forEach((c,idx)=>{
+    const def = c.kind==='tarot'?TAROT_BY_ID[c.defId]:c.kind==='planet'?PLANET_BY_ID[c.defId]:SPECTRAL_BY_ID[c.defId];
+    const el=document.createElement('div');
+    el.className='consumable cons-'+c.kind;
+    const glyph = c.kind==='tarot'?'crystal':c.kind==='planet'?'orb':'ghost';
+    el.innerHTML='<div class="icon">'+pixIconSVG(glyph,'#fff',26)+'</div><div class="name">'+def.name+'</div>';
+    const showInfo=()=>{
+      showTipPinned(el, consTooltipHTML(def)+
+        '<div class="tipbtns"><button class="btn-gold" data-act="use">USE</button><button class="btn-red" data-act="discard">DISCARD</button></div>');
+      const tip=document.getElementById('tooltip');
+      tip.querySelector('[data-act="use"]').onclick=(ev)=>{ ev.stopPropagation(); hideTipPinned(); useConsumable(idx); };
+      tip.querySelector('[data-act="discard"]').onclick=(ev)=>{ ev.stopPropagation(); hideTipPinned(); discardConsumable(idx); };
+    };
+    el.onmouseenter=(e)=>showTip(e, consTooltipHTML(def)+'<br><i style="color:var(--dim);">Click to use · drag down for options</i>');
+    el.onmousemove=moveTip; el.onmouseleave=hideTip;
+    enableDrag(el, {
+      getZones:()=>[{key:'use', label:'DROP TO USE', good:true},{key:'discard', label:'DROP TO DISCARD', danger:true}],
+      onDrop:(zone)=>{ if(zone==='use') useConsumable(idx); else if(zone==='discard') discardConsumable(idx); },
+      onTap:()=>showInfo(),
+    });
+    row.appendChild(el);
+  });
+  for(let i=G.consumables.length;i<G.consumableSlots;i++){
+    const e=document.createElement('div'); e.className='empty-slot'; row.appendChild(e);
+  }
+}
+
+function showTip(e, html){ const t=document.getElementById('tooltip'); t.classList.remove('pinned'); t.innerHTML=html; t.style.display='block'; moveTip(e); }
+function moveTip(e){ const t=document.getElementById('tooltip'); if(t.classList.contains('pinned')) return; t.style.left=(e.clientX+16)+'px'; t.style.top=(e.clientY+16)+'px'; }
+function hideTip(){ const t=document.getElementById('tooltip'); if(t.classList.contains('pinned')) return; t.style.display='none'; }
+
+/* tap-to-inspect pinned tooltip (used on touch devices / tap without drag) */
+function showTipPinned(anchorEl, html){
+  const t=document.getElementById('tooltip');
+  const rect = anchorEl.getBoundingClientRect();
+  t.innerHTML = html;
+  t.style.display='block';
+  t.classList.add('pinned');
+  let left = rect.left;
+  left = Math.max(8, Math.min(window.innerWidth-246, left));
+  let top = rect.bottom + 8;
+  if(top + 160 > window.innerHeight) top = rect.top - 168;
+  t.style.left = left+'px'; t.style.top = top+'px';
+  clearTimeout(window._pinTipOutside);
+  const closeOnOutside = (ev)=>{
+    if(!t.contains(ev.target) && ev.target!==anchorEl && !anchorEl.contains(ev.target)){
+      t.classList.remove('pinned'); t.style.display='none';
+      document.removeEventListener('pointerdown', closeOnOutside, true);
+    }
+  };
+  document.removeEventListener('pointerdown', window._lastPinCloser||(()=>{}), true);
+  window._lastPinCloser = closeOnOutside;
+  setTimeout(()=>document.addEventListener('pointerdown', closeOnOutside, true), 50);
+}
+function hideTipPinned(){
+  const t=document.getElementById('tooltip');
+  t.classList.remove('pinned'); t.style.display='none';
+}
+
+/* ---------- generic drag & drop (buy / sell / use / discard) ---------- */
+function showDropZoneBar(zones){
+  const bar=document.getElementById('dropZoneBar');
+  bar.innerHTML = zones.map(z=>'<div class="dropzone'+(z.danger?' danger':(z.good?' good':''))+'" data-zone="'+z.key+'">'+z.label+'</div>').join('');
+  bar.classList.remove('hidden');
+}
+function hideDropZoneBar(){
+  document.getElementById('dropZoneBar').classList.add('hidden');
+  document.getElementById('dropZoneBar').innerHTML='';
+}
+function enableDrag(el, opts){
+  el.addEventListener('pointerdown', (e)=>{
+    if(e.button!=null && e.button!==0) return;
+    const startX=e.clientX, startY=e.clientY;
+    let dragging=false, ghost=null, zones=[];
+    try{ el.setPointerCapture(e.pointerId); }catch(err){}
+    const cleanup=()=>{
+      el.removeEventListener('pointermove',move);
+      el.removeEventListener('pointerup',up);
+      el.removeEventListener('pointercancel',up);
+      try{ el.releasePointerCapture(e.pointerId); }catch(err){}
+    };
+    const move=(ev)=>{
+      const dx=ev.clientX-startX, dy=ev.clientY-startY;
+      if(!dragging && Math.hypot(dx,dy)>16){
+        zones = opts.getZones ? opts.getZones() : [];
+        if(!zones.length) return;
+        dragging=true;
+        showDropZoneBar(zones);
+        const r = el.getBoundingClientRect();
+        ghost = el.cloneNode(true);
+        ghost.classList.add('drag-ghost');
+        ghost.style.position='fixed';
+        ghost.style.width=r.width+'px'; ghost.style.height=r.height+'px';
+        ghost.style.left='0px'; ghost.style.top='0px';
+        ghost.style.margin='0'; ghost.style.zIndex='400'; ghost.style.pointerEvents='none';
+        ghost.style.transform='translate('+(ev.clientX-r.width/2)+'px,'+(ev.clientY-r.height/2)+'px) scale(1.08)';
+        document.body.appendChild(ghost);
+        el.style.opacity='0.25';
+      }
+      if(dragging && ghost){
+        const r = el.getBoundingClientRect();
+        ghost.style.transform='translate('+(ev.clientX-r.width/2)+'px,'+(ev.clientY-r.height/2)+'px) scale(1.08)';
+        const under = document.elementFromPoint(ev.clientX, ev.clientY);
+        const zoneEl = under && under.closest ? under.closest('.dropzone') : null;
+        document.querySelectorAll('.dropzone').forEach(z=>z.classList.remove('hover'));
+        if(zoneEl) zoneEl.classList.add('hover');
+      }
+    };
+    const up=(ev)=>{
+      cleanup();
+      if(dragging){
+        const under = document.elementFromPoint(ev.clientX, ev.clientY);
+        const zoneEl = under && under.closest ? under.closest('.dropzone') : null;
+        hideDropZoneBar();
+        if(ghost){ ghost.remove(); ghost=null; }
+        el.style.opacity='';
+        if(zoneEl && opts.onDrop){ sfx.drop(); opts.onDrop(zoneEl.dataset.zone); }
+      } else {
+        if(opts.onTap) opts.onTap(el);
+      }
+    };
+    el.addEventListener('pointermove',move);
+    el.addEventListener('pointerup',up);
+    el.addEventListener('pointercancel',up);
+  });
+}
+
+function flash(msg){
+  const f=document.getElementById('flash'); f.textContent=msg; f.classList.add('show');
+  clearTimeout(window._flashT); window._flashT=setTimeout(()=>f.classList.remove('show'),1800);
+}
+
+function renderShop(){
+  document.getElementById('shopMoneyDisplay').textContent = G.money;
+  const wrap=document.getElementById('shopItems'); wrap.innerHTML='';
+  document.getElementById('rerollCost').textContent = Math.max(0,G.rerollCost-G.rerollDiscount);
+  G.shopStock.items.forEach((it,idx)=>{
+    if(!it) return;
+    const def=itemDef(it.kind,it.defId);
+    const price=itemPrice(it.kind,it.defId);
+    const card=document.createElement('div'); card.className='shopcard';
+    const iconClass = it.kind==='joker'?rarityClass(def.rarity):'cons-'+it.kind;
+    const glyph = it.kind==='joker'?(def.glyph||'star'):it.kind==='tarot'?'crystal':it.kind==='planet'?'orb':'ghost';
+    card.innerHTML =
+      '<div class="sicon '+iconClass+'">'+pixIconSVG(glyph,'#fff',30)+'<div class="sname">'+def.name+'</div></div>'+
+      '<div class="sprice">$'+price+'</div>'+
+      '<div class="staphint">tap for info</div>';
+    const showInfo=()=>{
+      showTipPinned(card, '<b>'+def.name+'</b>'+(it.kind==='joker'?' <span style="color:var(--dim);text-transform:uppercase;font-size:10px;">'+def.rarity+'</span>':'')+'<br>'+def.desc+
+        '<div class="tipbtns"><button class="btn-gold" data-act="buy">BUY $'+price+'</button></div>');
+      document.getElementById('tooltip').querySelector('[data-act="buy"]').onclick=(ev)=>{ ev.stopPropagation(); hideTipPinned(); buyItem(idx, card); };
+    };
+    enableDrag(card, {
+      getZones:()=>[{key:'buy', label:'DROP TO BUY<br>$'+price, good:true}],
+      onDrop:(zone)=>{ if(zone==='buy') buyItem(idx, card); },
+      onTap:()=>showInfo(),
+    });
+    wrap.appendChild(card);
+  });
+
+  const packWrap=document.getElementById('shopPacks'); packWrap.innerHTML='';
+  (G.shopStock.packs||[]).forEach((packId,idx)=>{
+    if(!packId) return;
+    const def=PACK_BY_ID[packId];
+    const price = Math.max(1, Math.round(def.cost*(1-G.shopDiscount)));
+    const card=document.createElement('div'); card.className='shopcard';
+    card.innerHTML =
+      '<div class="sicon" style="background:repeating-linear-gradient(45deg,#ff5fd1 0 8px,#2a0f52 8px 16px);">'+pixIconSVG('box','#fff',30)+'<div class="sname">'+def.label+'</div></div>'+
+      '<div class="sprice">$'+price+'</div>'+
+      '<div class="staphint">tap for info</div>';
+    const showInfo=()=>{
+      showTipPinned(card, '<b>'+def.label+'</b><br>Pick '+def.pick+' of '+def.size+' revealed cards.'+
+        '<div class="tipbtns"><button class="btn-gold" data-act="buy">BUY & OPEN $'+price+'</button></div>');
+      document.getElementById('tooltip').querySelector('[data-act="buy"]').onclick=(ev)=>{ ev.stopPropagation(); hideTipPinned(); buyPack(idx, card); };
+    };
+    enableDrag(card, {
+      getZones:()=>[{key:'buy', label:'DROP TO OPEN<br>$'+price, good:true}],
+      onDrop:(zone)=>{ if(zone==='buy') buyPack(idx, card); },
+      onTap:()=>showInfo(),
+    });
+    packWrap.appendChild(card);
+  });
+
+  const row2=document.getElementById('shopRow2'); row2.innerHTML='';
+  (G.shopStock.vouchers||[]).forEach(v=>{
+    const card=document.createElement('div'); card.className='vouchercard';
+    card.innerHTML='<div class="vname">VOUCHER<br>'+v.name+'</div><div class="vprice">$'+v.cost+'</div><div class="vtap">tap for info</div>';
+    const showInfo=()=>{
+      showTipPinned(card, '<b>'+v.name+'</b><br>'+v.desc+
+        '<div class="tipbtns"><button class="btn-gold" data-act="buy">BUY $'+v.cost+'</button></div>');
+      document.getElementById('tooltip').querySelector('[data-act="buy"]').onclick=(ev)=>{ ev.stopPropagation(); hideTipPinned(); buyVoucher(v.id, card); };
+    };
+    enableDrag(card, {
+      getZones:()=>[{key:'buy', label:'DROP TO BUY<br>$'+v.cost, good:true}],
+      onDrop:(zone)=>{ if(zone==='buy') buyVoucher(v.id, card); },
+      onTap:()=>showInfo(),
+    });
+    row2.appendChild(card);
+  });
+}
+
+function render(){
+  if(!G) return;
+  document.getElementById('hMoney').textContent='$'+G.money;
+  document.getElementById('hAnte').textContent=G.ante+'/8';
+  const info=currentBlindInfo();
+  document.getElementById('hBlind').textContent=info.name+(G.bossEffect?' — '+G.bossEffect.name:'');
+  document.getElementById('hScore').textContent=G.currentScore;
+  document.getElementById('hTarget').textContent='/ '+G.blindTarget;
+  document.getElementById('hFill').style.width=Math.min(100,100*G.currentScore/Math.max(1,G.blindTarget))+'%';
+  document.getElementById('hHands').textContent=G.handsLeft;
+  document.getElementById('hDiscards').textContent=G.discardsLeft;
+  document.getElementById('btnPlay').disabled = animating || G.selected.length===0 || G.handsLeft<=0;
+  document.getElementById('btnDiscard').disabled = animating || G.selected.length===0 || G.discardsLeft<=0;
+  const remaining = (G._drawPile?G._drawPile.length:0) + G.hand.length;
+  document.getElementById('deckCount').textContent = remaining+'/'+G.deck.length;
+  renderHand();
+  renderJokerRow();
+  renderConsRow();
+}
+
+/* ---------- deck viewer ---------- */
+function remainingCardIdSet(){
+  const s = new Set();
+  (G._drawPile||[]).forEach(c=>s.add(c.id));
+  G.hand.forEach(c=>s.add(c.id));
+  return s;
+}
+function openDeckView(){
+  const remain = remainingCardIdSet();
+  document.getElementById('deckViewCount').textContent = remain.size+'/'+G.deck.length;
+  const grid = document.getElementById('deckGrid'); grid.innerHTML='';
+  SUITS.forEach(suit=>{
+    const cards = G.deck.filter(c=>c.suit===suit).slice().sort((a,b)=>RANK_ORDER[a.rank]-RANK_ORDER[b.rank]);
+    if(!cards.length) return;
+    const row=document.createElement('div'); row.className='deckSuitRow';
+    const lbl=document.createElement('div'); lbl.className='deckSuitLabel'; lbl.style.color=SUIT_HEX[suit];
+    lbl.textContent=SUIT_SYMS[suit]; row.appendChild(lbl);
+    cards.forEach(c=>{
+      const mini=document.createElement('div'); mini.className='deckMini'+(remain.has(c.id)?'':' used');
+      mini.style.color=SUIT_HEX[suit]; mini.textContent=c.rank;
+      mini.title = c.enhancement || c.edition || c.seal ? [c.enhancement,c.edition,c.seal].filter(Boolean).join(' / ') : '';
+      row.appendChild(mini);
+    });
+    grid.appendChild(row);
+  });
+  document.getElementById('deckViewOverlay').style.display='flex';
+}
+
+/* ---------- compact "write-down" save code ----------
+   Every field of G is bit-packed at its minimum safe width (indices into
+   known def lists instead of id strings, small fixed-width integers for
+   counters, etc.) into a raw bitstream, then that bitstream is sliced into
+   5-bit groups mapped to an unambiguous 32-symbol alphabet. This is a real
+   binary encoding (not text+compression), so it comes out far shorter than
+   the full JSON while still reconstructing every detail exactly. A 2-char
+   checksum at the end catches hand-copy typos. */
+const B32_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"; // no 0/1/I/O
+const CARD_ENH_LIST = [null,'bonus','mult','wild','glass','steel','stone','lucky','gold'];
+const CARD_EDITION_LIST = [null,'foil','holo','poly'];
+const CARD_SEAL_LIST = [null,'gold','red','blue','purple'];
+const JOKER_EDITION_LIST = [null,'foil','holo','poly','neg'];
+const CONS_KIND_LIST = ['tarot','planet','spectral'];
+
+function clampInt(v,lo,hi){ v=Math.round(v||0); return Math.max(lo,Math.min(hi,v)); }
+function safeIdx(idx){ return idx<0?0:idx; }
+const STANDARD_ORDER = (function(){ const arr=[]; for(const s of SUITS) for(const r of RANKS) arr.push([r,s]); return arr; })();
+function isStandardPrefix(deck){
+  if(deck.length<52) return false;
+  for(let i=0;i<52;i++){ if(deck[i].rank!==STANDARD_ORDER[i][0] || deck[i].suit!==STANDARD_ORDER[i][1]) return false; }
+  return true;
+}
+
+class BitWriter{
+  constructor(){ this.bits=''; }
+  write(value,nbits){ this.bits += clampInt(value,0,Math.pow(2,nbits)-1).toString(2).padStart(nbits,'0'); }
+  toBase32(){
+    let bits=this.bits;
+    const pad=(5-bits.length%5)%5;
+    bits += '0'.repeat(pad);
+    let out='';
+    for(let i=0;i<bits.length;i+=5) out += B32_ALPHABET[parseInt(bits.slice(i,i+5),2)];
+    return out;
+  }
+}
+class BitReader{
+  constructor(str){
+    let bits='';
+    for(const ch of str){
+      const v=B32_ALPHABET.indexOf(ch);
+      if(v<0) throw new Error('invalid character: '+ch);
+      bits += v.toString(2).padStart(5,'0');
+    }
+    this.bits=bits; this.pos=0;
+  }
+  read(nbits){ const v=parseInt(this.bits.slice(this.pos,this.pos+nbits)||'0',2); this.pos+=nbits; return v; }
+}
+function checksumOf(str){
+  let h=0; for(let i=0;i<str.length;i++){ h=(h*31+str.charCodeAt(i))>>>0; }
+  return B32_ALPHABET[h%32]+B32_ALPHABET[Math.floor(h/32)%32];
+}
+
+function encodeGameToBits(){
+  const bw=new BitWriter();
+  bw.write(3,4); // format version
+  bw.write(G.money,24);
+  bw.write(G.ante,4);
+  bw.write(G.blindIndex,2);
+  bw.write(G.handSize,5); bw.write(G.baseHands,5); bw.write(G.baseDiscards,5);
+  bw.write(G.handsLeft,5); bw.write(G.discardsLeft,5); bw.write(G.discardsUsedThisRound,5);
+  bw.write(G.jokerSlots,5); bw.write(G.consumableSlots,5); bw.write(G.shopSlots,5);
+  bw.write(Math.round(G.shopDiscount*10),3); bw.write(G.rerollDiscount,5); bw.write(G.interestCap,8);
+
+  HAND_TYPES.forEach(h=>bw.write(G.handLevels[h.id].level,6));
+
+  bw.write(G.jokers.length,5);
+  G.jokers.forEach(j=>{
+    bw.write(safeIdx(JOKER_DEFS.findIndex(d=>d.id===j.defId)),5);
+    bw.write(safeIdx(JOKER_EDITION_LIST.indexOf(j.edition||null)),3);
+    const n=(j.state&&j.state.n)||0;
+    bw.write(n?1:0,1);
+    if(n) bw.write(Math.round(n*10),12);
+  });
+
+  bw.write(G.consumables.length,4);
+  G.consumables.forEach(c=>{
+    bw.write(CONS_KIND_LIST.indexOf(c.kind),2);
+    const idx = c.kind==='tarot'?TAROT_DEFS.findIndex(d=>d.id===c.defId):c.kind==='planet'?PLANET_DEFS.findIndex(d=>d.id===c.defId):SPECTRAL_DEFS.findIndex(d=>d.id===c.defId);
+    bw.write(safeIdx(idx),5);
+  });
+
+  const deckIndex={}; G.deck.forEach((c,i)=>deckIndex[c.id]=i);
+  const stdPrefix = isStandardPrefix(G.deck);
+  bw.write(stdPrefix?1:0,1);
+  bw.write(G.deck.length,7);
+  G.deck.forEach((c,i)=>{
+    if(!(stdPrefix && i<52)){
+      bw.write(RANKS.indexOf(c.rank),4);
+      bw.write(SUITS.indexOf(c.suit),2);
+    }
+    const modified = c.enhancement||c.edition||c.seal;
+    bw.write(modified?1:0,1);
+    if(modified){
+      bw.write(safeIdx(CARD_ENH_LIST.indexOf(c.enhancement)),4);
+      bw.write(safeIdx(CARD_EDITION_LIST.indexOf(c.edition)),2);
+      bw.write(safeIdx(CARD_SEAL_LIST.indexOf(c.seal)),3);
+    }
+  });
+
+  const idxBits = Math.max(1,Math.ceil(Math.log2(Math.max(2,G.deck.length))));
+  bw.write(idxBits,5);
+  function writeIdxList(list,countBits){
+    bw.write(list.length,countBits);
+    list.forEach(c=>bw.write(deckIndex[c.id],idxBits));
+  }
+  writeIdxList(G.hand,6);
+  writeIdxList(G._drawPile||[],7);
+  writeIdxList(G.selected||[],3);
+
+  bw.write(G.currentScore,32);
+  bw.write(G.blindTarget,32);
+
+  const bossIdx = G.bossEffect?BOSS_DEFS.findIndex(b=>b.id===G.bossEffect.id):-1;
+  bw.write(bossIdx+1,3);
+
+  let voucherMask=0;
+  G.vouchersOwned.forEach(id=>{ const idx=VOUCHER_DEFS.findIndex(d=>d.id===id); if(idx>=0) voucherMask|=(1<<idx); });
+  bw.write(voucherMask,8);
+
+  bw.write(G.gameOver?1:0,1);
+  bw.write(G.won?1:0,1);
+  bw.write(G.sortMode==='rank'?0:1,1);
+
+  const bossSchedKeys = Object.keys(G._bossSchedule||{});
+  bw.write(bossSchedKeys.length,4);
+  bossSchedKeys.forEach(ante=>{
+    bw.write(+ante,4);
+    bw.write(safeIdx(BOSS_DEFS.findIndex(b=>b.id===G._bossSchedule[ante].id)),3);
+  });
+
+  bw.write(G.shopStock?1:0,1);
+  if(G.shopStock){
+    bw.write(G.shopStock.items.length,4);
+    G.shopStock.items.forEach(it=>{
+      bw.write(it?1:0,1);
+      if(it){
+        const kindIdx = it.kind==='joker'?0:it.kind==='tarot'?1:it.kind==='planet'?2:3;
+        bw.write(kindIdx,2);
+        const defIdx = it.kind==='joker'?JOKER_DEFS.findIndex(d=>d.id===it.defId):
+          it.kind==='tarot'?TAROT_DEFS.findIndex(d=>d.id===it.defId):
+          it.kind==='planet'?PLANET_DEFS.findIndex(d=>d.id===it.defId):
+          SPECTRAL_DEFS.findIndex(d=>d.id===it.defId);
+        bw.write(safeIdx(defIdx),5);
+      }
+    });
+    bw.write((G.shopStock.vouchers||[]).length,2);
+    (G.shopStock.vouchers||[]).forEach(v=>bw.write(safeIdx(VOUCHER_DEFS.findIndex(d=>d.id===v.id)),4));
+    bw.write((G.shopStock.packs||[]).length,4);
+    (G.shopStock.packs||[]).forEach(p=>{
+      bw.write(p?1:0,1);
+      if(p) bw.write(safeIdx(PACK_DEFS.findIndex(d=>d.id===p)),4);
+    });
+  }
+  return bw;
+}
+
+function decodeGameFromBits(br){
+  const version = br.read(4);
+  const g = freshGame();
+  g.money=br.read(24); g.ante=br.read(4); g.blindIndex=br.read(2);
+  g.handSize=br.read(5); g.baseHands=br.read(5); g.baseDiscards=br.read(5);
+  g.handsLeft=br.read(5); g.discardsLeft=br.read(5); g.discardsUsedThisRound=br.read(5);
+  g.jokerSlots=br.read(5); g.consumableSlots=br.read(5); g.shopSlots=br.read(5);
+  g.shopDiscount=br.read(3)/10; g.rerollDiscount=br.read(5); g.interestCap=br.read(8);
+
+  HAND_TYPES.forEach(h=>{ g.handLevels[h.id]={level:br.read(6)}; });
+
+  const jokerCount=br.read(5);
+  g.jokers=[];
+  for(let i=0;i<jokerCount;i++){
+    const defIdx=br.read(5), editionIdx=br.read(3);
+    const hasState=br.read(1);
+    const stateN = hasState?br.read(12):0;
+    g.jokers.push({defId:JOKER_DEFS[defIdx].id, edition:JOKER_EDITION_LIST[editionIdx], state:{n:stateN/10}});
+  }
+
+  const consCount=br.read(4);
+  g.consumables=[];
+  for(let i=0;i<consCount;i++){
+    const kind=CONS_KIND_LIST[br.read(2)], defIdx=br.read(5);
+    const defId = kind==='tarot'?TAROT_DEFS[defIdx].id:kind==='planet'?PLANET_DEFS[defIdx].id:SPECTRAL_DEFS[defIdx].id;
+    g.consumables.push({kind,defId});
+  }
+
+  const stdPrefix=br.read(1);
+  const deckCount=br.read(7);
+  g.deck=[];
+  for(let i=0;i<deckCount;i++){
+    let rank,suit;
+    if(stdPrefix && i<52){ rank=STANDARD_ORDER[i][0]; suit=STANDARD_ORDER[i][1]; }
+    else { rank=RANKS[br.read(4)]; suit=SUITS[br.read(2)]; }
+    const modified=br.read(1);
+    let enh=null, ed=null, seal=null;
+    if(modified){ enh=CARD_ENH_LIST[br.read(4)]; ed=CARD_EDITION_LIST[br.read(2)]; seal=CARD_SEAL_LIST[br.read(3)]; }
+    g.deck.push({id:'d'+i, rank, suit, enhancement:enh, edition:ed, seal:seal});
+  }
+
+  const idxBits=br.read(5);
+  function readIdxList(countBits){
+    const n=br.read(countBits); const out=[];
+    for(let i=0;i<n;i++) out.push(g.deck[br.read(idxBits)]);
+    return out;
+  }
+  g.hand = readIdxList(6);
+  g._drawPile = readIdxList(7);
+  g.selected = readIdxList(3);
+
+  g.currentScore=br.read(32);
+  g.blindTarget=br.read(32);
+
+  const bossIdxPlus1=br.read(3);
+  g.bossEffect = bossIdxPlus1>0 ? BOSS_DEFS[bossIdxPlus1-1] : null;
+
+  const voucherMask=br.read(8);
+  g.vouchersOwned=[];
+  VOUCHER_DEFS.forEach((v,i)=>{ if(voucherMask&(1<<i)) g.vouchersOwned.push(v.id); });
+
+  g.gameOver=!!br.read(1);
+  g.won=!!br.read(1);
+  g.sortMode = br.read(1)===0?'rank':'suit';
+
+  const bossSchedCount=br.read(4);
+  g._bossSchedule={};
+  for(let i=0;i<bossSchedCount;i++){
+    const ante=br.read(4), bossIdx=br.read(3);
+    g._bossSchedule[ante]=BOSS_DEFS[bossIdx];
+  }
+
+  const hasShop=br.read(1);
+  if(hasShop){
+    const itemsCount=br.read(4);
+    const items=[];
+    for(let i=0;i<itemsCount;i++){
+      const present=br.read(1);
+      if(!present){ items.push(null); continue; }
+      const kindIdx=br.read(2), defIdx=br.read(5);
+      const kindNames=['joker','tarot','planet','spectral'];
+      const kind=kindNames[kindIdx];
+      const defId = kind==='joker'?JOKER_DEFS[defIdx].id:kind==='tarot'?TAROT_DEFS[defIdx].id:kind==='planet'?PLANET_DEFS[defIdx].id:SPECTRAL_DEFS[defIdx].id;
+      items.push({kind,defId});
+    }
+    const vCount=br.read(2);
+    const vouchers=[];
+    for(let i=0;i<vCount;i++) vouchers.push(VOUCHER_DEFS[br.read(4)]);
+    const pCount=br.read(4);
+    const packs=[];
+    for(let i=0;i<pCount;i++){
+      const present=br.read(1);
+      packs.push(present?PACK_DEFS[br.read(4)].id:null);
+    }
+    g.shopStock={items,vouchers,packs};
+  } else {
+    g.shopStock=null;
+  }
+  return g;
+}
+
+function generateShortCode(){
+  const bw = encodeGameToBits();
+  const payload = bw.toBase32();
+  const cs = checksumOf(payload);
+  const full = payload+cs;
+  return full.match(/.{1,5}/g).join('-');
+}
+function loadShortCode(code){
+  const cleaned = code.toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(cleaned.length<3) throw new Error('code too short');
+  const payload = cleaned.slice(0,-2);
+  const cs = cleaned.slice(-2);
+  if(checksumOf(payload)!==cs) throw new Error('checksum mismatch — check for typos');
+  const br = new BitReader(payload);
+  return decodeGameFromBits(br);
+}
+function serializeGame(){
+  const save = JSON.parse(JSON.stringify(G));
+  delete save._pendingBoss;
+  save.meta = {game:'practice-poker-roguelike', version:2, savedAt:new Date().toISOString()};
+  return JSON.stringify(save, null, 2);
+}
+function loadFromText(text){
+  try{
+    const data = JSON.parse(text);
+    if(!data.meta || data.meta.game!=='practice-poker-roguelike') throw new Error('not a recognized save file');
+    G = data;
+    G.selected = G.selected||[];
+    document.getElementById('shopOverlay').style.display='none';
+    document.getElementById('blindOverlay').style.display='none';
+    document.getElementById('endOverlay').style.display='none';
+    document.getElementById('saveOverlay').style.display='none';
+    document.getElementById('packOverlay').style.display='none';
+    document.getElementById('welcomeOverlay').classList.add('hidden');
+    document.getElementById('howToOverlay').classList.add('hidden');
+    window._fromWelcome=false;
+    render();
+    flash('SAVE LOADED');
+  }catch(err){
+    alert('Could not load this save file: '+err.message);
+  }
+}
+
+/* ---------- wire up UI ---------- */
+document.getElementById('btnPlay').onclick=playHand;
+document.getElementById('btnDiscard').onclick=discardSelected;
+document.getElementById('btnSort').onclick=()=>{ G.sortMode = G.sortMode==='rank'?'suit':'rank'; document.getElementById('btnSort').textContent='SORT: '+(G.sortMode==='rank'?'RANK':'SUIT'); render(); };
+document.getElementById('deckPile').onclick=()=>{ if(G) openDeckView(); };
+document.getElementById('btnCloseDeckView').onclick=()=>{ document.getElementById('deckViewOverlay').style.display='none'; };
+document.getElementById('btnReroll').onclick=rerollShop;
+document.getElementById('btnLeaveShop').onclick=()=>{ document.getElementById('shopOverlay').style.display='none'; G.shopStock=null; startBlindSelect(); };
+document.getElementById('btnNewRun').onclick=()=>{ document.getElementById('endOverlay').style.display='none'; newRun(); };
+document.getElementById('btnEndToMenu').onclick=()=>{ document.getElementById('endOverlay').style.display='none'; showWelcome(); };
+document.getElementById('btnConfirmPack').onclick=confirmPack;
+document.getElementById('btnSkipPack').onclick=skipPack;
+
+document.getElementById('btnSave').onclick=()=>{
+  document.getElementById('saveOverlay').style.display='flex';
+  document.getElementById('saveBoxExport').style.display='block';
+  document.getElementById('saveBoxImport').style.display='none';
+  document.getElementById('saveText').value = serializeGame();
+  try{ document.getElementById('shortCodeText').textContent = generateShortCode(); }
+  catch(e){ document.getElementById('shortCodeText').textContent = 'Error generating code'; }
+};
+document.getElementById('btnCloseSave').onclick=()=>{ document.getElementById('saveOverlay').style.display='none'; };
+document.getElementById('btnDownload').onclick=()=>{
+  const blob=new Blob([serializeGame()],{type:'text/plain'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a'); a.href=url; a.download='poker-practice-save.txt'; a.click();
+  URL.revokeObjectURL(url);
+};
+document.getElementById('btnCopyCode').onclick=()=>{
+  const txt = document.getElementById('shortCodeText').textContent;
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(()=>flash('CODE COPIED')).catch(()=>flash('COPY FAILED — SELECT MANUALLY'));
+  } else {
+    flash('COPY NOT SUPPORTED — SELECT MANUALLY');
+  }
+};
+document.getElementById('btnLoad').onclick=()=>{
+  document.getElementById('saveOverlay').style.display='flex';
+  document.getElementById('saveBoxExport').style.display='none';
+  document.getElementById('saveBoxImport').style.display='block';
+  document.getElementById('loadText').value='';
+  document.getElementById('fileInput').value='';
+  document.getElementById('shortCodeInput').value='';
+};
+document.getElementById('btnCloseLoad').onclick=()=>{
+  document.getElementById('saveOverlay').style.display='none';
+  if(window._fromWelcome && !G){ showWelcome(); }
+  window._fromWelcome=false;
+};
+document.getElementById('fileInput').onchange=(e)=>{
+  const file=e.target.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=()=>{ document.getElementById('loadText').value = reader.result; };
+  reader.readAsText(file);
+};
+document.getElementById('btnDoImport').onclick=()=>{
+  const text=document.getElementById('loadText').value.trim();
+  if(!text) return alert('Paste save text or choose a file first.');
+  loadFromText(text);
+};
+document.getElementById('btnLoadCode').onclick=()=>{
+  const code=document.getElementById('shortCodeInput').value.trim();
+  if(!code) return alert('Type or paste a short code first.');
+  try{
+    const g = loadShortCode(code);
+    G = g;
+    G.selected = G.selected||[];
+    document.getElementById('shopOverlay').style.display='none';
+    document.getElementById('blindOverlay').style.display='none';
+    document.getElementById('endOverlay').style.display='none';
+    document.getElementById('saveOverlay').style.display='none';
+    document.getElementById('packOverlay').style.display='none';
+    document.getElementById('welcomeOverlay').classList.add('hidden');
+    document.getElementById('howToOverlay').classList.add('hidden');
+    window._fromWelcome=false;
+    render();
+    flash('CODE LOADED');
+  }catch(err){
+    alert('That code could not be read: '+err.message+'\\n\\nDouble-check every character — codes are case-insensitive but every character matters.');
+  }
+};
+
+/* ---------- welcome / dashboard wiring ---------- */
+function showWelcome(){
+  document.getElementById('welcomeOverlay').classList.remove('hidden');
+  document.getElementById('howToOverlay').classList.add('hidden');
+  document.getElementById('settingsOverlay').classList.add('hidden');
+}
+function hideWelcome(){
+  document.getElementById('welcomeOverlay').classList.add('hidden');
+}
+document.getElementById('btnDashNew').onclick=()=>{ hideWelcome(); newRun(); };
+document.getElementById('btnMenu').onclick=()=>{
+  if(G && !confirm('Return to main menu? Export a save first if you want to keep this run.')) return;
+  showWelcome();
+};
+document.getElementById('btnDashHow').onclick=()=>{
+  document.getElementById('welcomeOverlay').classList.add('hidden');
+  document.getElementById('howToOverlay').classList.remove('hidden');
+};
+document.getElementById('btnCloseHowTo').onclick=()=>{ showWelcome(); };
+document.getElementById('btnDashLoad').onclick=()=>{
+  hideWelcome();
+  document.getElementById('saveOverlay').style.display='flex';
+  document.getElementById('saveBoxExport').style.display='none';
+  document.getElementById('saveBoxImport').style.display='block';
+  document.getElementById('loadText').value='';
+  document.getElementById('fileInput').value='';
+  document.getElementById('shortCodeInput').value='';
+  window._fromWelcome = true;
+};
+document.getElementById('btnDashSettings').onclick=()=>{
+  document.getElementById('welcomeOverlay').classList.add('hidden');
+  document.getElementById('settingsOverlay').classList.remove('hidden');
+};
+document.getElementById('btnSettingsIngame').onclick=()=>{
+  document.getElementById('settingsOverlay').classList.remove('hidden');
+};
+document.getElementById('btnCloseSettings').onclick=()=>{
+  document.getElementById('settingsOverlay').classList.add('hidden');
+  if(!G) showWelcome();
+};
+document.getElementById('toggleColor').onchange=(e)=>{ SETTINGS.color=e.target.checked; applySettings(); };
+document.getElementById('toggleAnim').onchange=(e)=>{ SETTINGS.animations=e.target.checked; applySettings(); };
+document.getElementById('toggleSound').onchange=(e)=>{ SETTINGS.sound=e.target.checked; if(SETTINGS.sound) sfx.select(); };
+
+/* ---------- boot ---------- */
+applySettings();
+showWelcome();
+</script>
+</body>
+</html>
