@@ -105,7 +105,8 @@
   .floatmult{color:var(--mult);}
   @keyframes floatup{0%{opacity:1;transform:translate(-50%,0);}100%{opacity:0;transform:translate(-50%,-26px);}}
 
-  #handWrap{display:flex;justify-content:center;}
+  #handWrap{display:flex;justify-content:center;transition:opacity .2s ease, transform .2s ease;}
+  #handWrap.duringScore{opacity:0;pointer-events:none;transform:translateY(12px);}
   #handRow{display:flex;gap:-6px;justify-content:center;min-height:150px;align-items:flex-end;}
   .card{width:78px;height:112px;border-radius:6px;background:#fdfaf0;
     border:3px solid #1a1030;box-shadow:0 4px 0 rgba(0,0,0,.4);position:relative;cursor:pointer;flex-shrink:0;
@@ -342,7 +343,31 @@
     .joker,.consumable,.empty-slot{width:44px;height:62px;}
   }
 
+  /* short-height viewports (phones in landscape): compact the play area vertically
+     so the score panel and played cards never collide with the hand below */
+  @media (orientation:landscape) and (max-height:520px){
+    #hud{padding:4px 8px;gap:6px;}
+    .hud-box{padding:3px 8px;min-width:0;}
+    .hud-box .lbl{font-size:7px;}
+    .hud-box .val{font-size:13px;}
+    #rail{min-height:64px;padding:4px 10px;gap:8px;}
+    .joker,.consumable,.empty-slot{width:42px;height:58px;}
+    #playedRow{top:4px;gap:5px;}
+    .card{width:46px;height:66px;margin-left:-16px;}
+    .card .rank{font-size:11px;}
+    .card .mid{font-size:18px;}
+    #scorefx{top:4px;font-size:13px;padding:6px 12px;}
+    #scorefx.totalmoment{font-size:16px;}
+    #handinfo{top:66px;font-size:8px;}
+    #actions{margin-top:4px;}
+    #actions button{padding:8px 12px;font-size:9px;}
+    #deckPile{right:6px;bottom:4px;}
+    #deckBack{width:34px;height:48px;}
+  }
+
   button,.card,.joker,.consumable,.packcard{touch-action:manipulation;-webkit-touch-callout:none;}
+  /* draggable tiles must not let the browser claim the gesture for scrolling */
+  .joker,.consumable,.shopcard,.vouchercard{touch-action:none;-webkit-user-drag:none;-webkit-touch-callout:none;}
 </style>
 </head>
 <body>
@@ -889,6 +914,7 @@ function advancePos(ante, idx, steps){
   return {ante, idx};
 }
 function startBlindSelect(){
+  setBoardVisible(false);
   document.getElementById('blindOverlay').style.display='flex';
   document.getElementById('shopOverlay').style.display='none';
   document.getElementById('blindSub').textContent = 'ANTE '+G.ante+' OF 8';
@@ -937,6 +963,7 @@ function skipBlind(){
 }
 
 function beginRound(info,target){
+  setBoardVisible(true);
   document.getElementById('blindOverlay').style.display='none';
   G.blindTarget = target;
   G.bossEffect = info.boss ? getBossForAnte(G.ante) : null;
@@ -1158,6 +1185,8 @@ async function playHand(){
 }
 
 async function animateScoring(cards, result){
+  const handWrap = document.getElementById('handWrap');
+  handWrap.classList.add('duringScore');
   if(!SETTINGS.animations){
     const fx = document.getElementById('scorefx');
     fx.classList.add('on','totalmoment');
@@ -1167,6 +1196,7 @@ async function animateScoring(cards, result){
     sfx.total();
     await sleep(500);
     fx.classList.remove('on','totalmoment');
+    handWrap.classList.remove('duringScore');
     return;
   }
   const row = document.getElementById('playedRow'); row.innerHTML='';
@@ -1214,6 +1244,7 @@ async function animateScoring(cards, result){
   }
   await sleep(250);
   row.innerHTML=''; info.classList.remove('show'); fx.classList.remove('on'); fx.classList.remove('totalmoment');
+  handWrap.classList.remove('duringScore');
 }
 function round1(n){ return Math.round(n*10)/10; }
 function setFX(chipsVal, multVal, bump, extra){
@@ -1289,6 +1320,7 @@ function roundWon(){
 }
 function roundLost(){ sfx.lose(); endGame(false); }
 function endGame(won){
+  setBoardVisible(false);
   G.gameOver=true; G.won=won;
   document.getElementById('endOverlay').style.display='flex';
   document.getElementById('endTitle').textContent = won? 'RUN COMPLETE!' : 'BLIND NOT BEATEN';
@@ -1343,6 +1375,7 @@ function itemPrice(kind,defId){
 }
 
 function openShop(){
+  setBoardVisible(false);
   document.getElementById('shopOverlay').style.display='flex';
   if(!G.shopStock) rollShopStock();
   renderShop();
@@ -1536,6 +1569,15 @@ function closePack(){
 /* ---------- rendering ---------- */
 function rarityClass(r){ return 'rar-'+r; }
 
+/* fully hides the board (not just layering an overlay on top of it) so the shop,
+   blind-select, end, and menu screens behave like real separate pages */
+function setBoardVisible(visible){
+  const d = visible ? '' : 'none';
+  document.getElementById('hud').style.display = d;
+  document.getElementById('rail').style.display = d;
+  document.getElementById('table').style.display = d;
+}
+
 function renderCardEl(card, selectable){
   const el=document.createElement('div');
   el.className='card suit-'+card.suit;
@@ -1713,7 +1755,7 @@ function enableDrag(el, opts){
     };
     const move=(ev)=>{
       const dx=ev.clientX-startX, dy=ev.clientY-startY;
-      if(!dragging && Math.hypot(dx,dy)>16){
+      if(!dragging && Math.hypot(dx,dy)>10){
         zones = opts.getZones ? opts.getZones() : [];
         if(!zones.length) return;
         dragging=true;
@@ -1729,13 +1771,16 @@ function enableDrag(el, opts){
         document.body.appendChild(ghost);
         el.style.opacity='0.25';
       }
-      if(dragging && ghost){
-        const r = el.getBoundingClientRect();
-        ghost.style.transform='translate('+(ev.clientX-r.width/2)+'px,'+(ev.clientY-r.height/2)+'px) scale(1.08)';
-        const under = document.elementFromPoint(ev.clientX, ev.clientY);
-        const zoneEl = under && under.closest ? under.closest('.dropzone') : null;
-        document.querySelectorAll('.dropzone').forEach(z=>z.classList.remove('hover'));
-        if(zoneEl) zoneEl.classList.add('hover');
+      if(dragging){
+        if(ev.cancelable) ev.preventDefault();
+        if(ghost){
+          const r = el.getBoundingClientRect();
+          ghost.style.transform='translate('+(ev.clientX-r.width/2)+'px,'+(ev.clientY-r.height/2)+'px) scale(1.08)';
+          const under = document.elementFromPoint(ev.clientX, ev.clientY);
+          const zoneEl = under && under.closest ? under.closest('.dropzone') : null;
+          document.querySelectorAll('.dropzone').forEach(z=>z.classList.remove('hover'));
+          if(zoneEl) zoneEl.classList.add('hover');
+        }
       }
     };
     const up=(ev)=>{
@@ -2264,6 +2309,7 @@ document.getElementById('btnLoadCode').onclick=()=>{
 
 /* ---------- welcome / dashboard wiring ---------- */
 function showWelcome(){
+  setBoardVisible(false);
   document.getElementById('welcomeOverlay').classList.remove('hidden');
   document.getElementById('howToOverlay').classList.add('hidden');
   document.getElementById('settingsOverlay').classList.add('hidden');
